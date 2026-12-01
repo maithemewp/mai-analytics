@@ -1,5 +1,5 @@
 # State
-Updated: 2026-11-20 by Claude (mai-analytics e2e session)
+Updated: 2026-12-01 by Claude (Opus 5.5): CI token for the private maithemewp packages. Everything else is as of 2026-11-20, by the mai-analytics e2e session.
 
 ## Now
 - `bin/e2e.js` ran fully green on the shared production-copy site on 2026-11-20: `feat/e2e` 69dfa56 against develop 24d8ab5, 237 checks, no retries, teardown clean. Earlier runs found only harness bugs, no plugin failure. Logs and saved option rows are in the coordinator's shared notes folder.
@@ -75,3 +75,4 @@ Updated: 2026-11-20 by Claude (mai-analytics e2e session)
 - wpdb records every failed query in `$EZSQL_ERROR`, even with errors suppressed. dbDelta()'s DESCRIBE probe fails on a fresh install, and `create_table()` leaves it out on purpose. Routes that run several queries count that list.
 - `%i` in `prepare()` needs WordPress 6.2. `tests/test-plain-text.php` refuses it, because on 6.2 and later it builds the same query.
 - The commit hook refuses private site and client names, so write "the shared production-copy site".
+- mai-logger and mai-package-loader are private since 2026-12-01. The three install steps in `tests.yml` read the repo secret `COMPOSER_GITHUB_TOKEN` (the classic `ghp_` token) through `COMPOSER_AUTH`. A worktree's `composer install` needs a local Composer token with access to maithemewp.
