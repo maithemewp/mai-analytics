@@ -59,11 +59,12 @@ jobs:
       # The committed tree is --no-dev, so phpunit is not in it. composer.lock is
       # committed, so this resolves the same versions every time. --no-scripts
       # keeps a drifted lock from running the bot-pattern update and skips the
-      # local git hook, which a runner has no use for. All three VCS packages
-      # (mai-logger, mai-package-loader, deployable-guard) are public, so no
-      # token is needed.
+      # local git hook, which a runner has no use for. mai-package-loader is
+      # private, so each install step passes a token from COMPOSER_GITHUB_TOKEN.
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.COMPOSER_GITHUB_TOKEN }}"}}'
 
       - name: Install the WordPress test harness
         run: bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
@@ -141,6 +142,8 @@ jobs:
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.COMPOSER_GITHUB_TOKEN }}"}}'
 
       - name: Install the WordPress test harness
         run: bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
@@ -199,6 +202,8 @@ jobs:
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.COMPOSER_GITHUB_TOKEN }}"}}'
 
       # A bare major.minor version installs that branch's latest point release
       # and its test library.
