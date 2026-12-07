@@ -8,7 +8,7 @@ class ComposerStaticInit300e4e250d9eeac43d7bac96dfe77492
 {
     public static $files = array (
         '671026b9d17335c2461acda5bb058348' => __DIR__ . '/..' . '/maithemewp/mai-package-loader/init.php',
-        'bc0af1337b39f0d750e835f5263eb646' => __DIR__ . '/..' . '/yahnis-elsts/plugin-update-checker/load-v5p7.php',
+        'd7b84b18862ca404853ecae4a88762f0' => __DIR__ . '/..' . '/yahnis-elsts/plugin-update-checker/load-v6p0.php',
     );
 
     public static $prefixLengthsPsr4 = array (
