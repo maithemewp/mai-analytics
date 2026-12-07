@@ -2,24 +2,24 @@
     "packages": [
         {
             "name": "maithemewp/mai-logger",
-            "version": "v0.2.0",
-            "version_normalized": "0.2.0.0",
+            "version": "v0.2.1",
+            "version_normalized": "0.2.1.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/maithemewp/mai-logger.git",
-                "reference": "a2bc94d3e57517da08907c6c14a0d2fabe36a3dd"
+                "url": "git@github.com:maithemewp/mai-logger.git",
+                "reference": "4cffe4f044fd49bc67d4bc77f1f5eff37baa6d35"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/maithemewp/mai-logger/zipball/a2bc94d3e57517da08907c6c14a0d2fabe36a3dd",
-                "reference": "a2bc94d3e57517da08907c6c14a0d2fabe36a3dd",
+                "url": "https://api.github.com/repos/maithemewp/mai-logger/zipball/4cffe4f044fd49bc67d4bc77f1f5eff37baa6d35",
+                "reference": "4cffe4f044fd49bc67d4bc77f1f5eff37baa6d35",
                 "shasum": ""
             },
             "require": {
                 "maithemewp/mai-package-loader": "^0.1",
                 "php": ">=8.1"
             },
-            "time": "2026-10-04T00:09:10+00:00",
+            "time": "2026-11-12T02:14:11+00:00",
             "type": "library",
             "installation-source": "dist",
             "license": [
@@ -28,7 +28,7 @@
             "description": "Versioned, drop-in logger for WordPress plugins. Newest installed version wins at runtime.",
             "homepage": "https://github.com/maithemewp/mai-logger",
             "support": {
-                "source": "https://github.com/maithemewp/mai-logger/tree/v0.2.0",
+                "source": "https://github.com/maithemewp/mai-logger/tree/v0.2.1",
                 "issues": "https://github.com/maithemewp/mai-logger/issues"
             },
             "install-path": "../maithemewp/mai-logger"

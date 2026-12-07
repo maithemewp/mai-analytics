@@ -20,9 +20,9 @@
             'dev_requirement' => false,
         ),
         'maithemewp/mai-logger' => array(
-            'pretty_version' => 'v0.2.0',
-            'version' => '0.2.0.0',
-            'reference' => 'a2bc94d3e57517da08907c6c14a0d2fabe36a3dd',
+            'pretty_version' => 'v0.2.1',
+            'version' => '0.2.1.0',
+            'reference' => '4cffe4f044fd49bc67d4bc77f1f5eff37baa6d35',
             'type' => 'library',
             'install_path' => __DIR__ . '/../maithemewp/mai-logger',
             'aliases' => array(),

@@ -4,6 +4,12 @@ All notable changes to `mai-logger` are documented here.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-11-11
+
+### Fixed
+
+- The constructor's doc comment used a real site's plugin slug as its example. It now uses `mai-example`, so plugins that bundle this package pass the private-names commit check. No behaviour changed.
+
 ## [0.2.0] - 2026-10-03
 
 0.1.3 was never tagged. This release replaces its version negotiation with the loader, and includes its other fixes, listed below.
