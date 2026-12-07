@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 (12/7/26)
+
+* Changed: [Developers] Updated mai-logger to 0.2.1.
+* Changed: [Developers] Plugin updates and Composer installs now leave out the test, build and agent files, using the fleet exclusion list in `.gitattributes` and `.distignore`.
+
 ## 1.4.0 (12/7/26)
 
 * Added: A health check that fails while a views table from an older version is still waiting to be moved.
