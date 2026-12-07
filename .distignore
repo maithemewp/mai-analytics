@@ -19,3 +19,10 @@
 /.editorconfig
 /.github/
 /.githooks/
+/STATE.md
+/TODO.md
+/AGENTS.md
+/CLAUDE.md
+/docs/
+/.agents/
+/.claude/

@@ -7,7 +7,7 @@
 
 return [
 	'name'    => 'maithemewp/mai-logger',
-	'version' => '0.2.0',
+	'version' => '0.2.1',
 	'classes' => [
 		'Mai_Logger' => 'Mai_Logger.php',
 	],

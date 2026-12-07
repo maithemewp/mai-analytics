@@ -2,7 +2,7 @@
 /**
  * Mai_Logger — lightweight logger for WordPress plugins.
  *
- * @version 0.2.0
+ * @version 0.2.1
  *
  * Loaded by maithemewp/mai-package-loader, which picks the newest copy
  * bundled on a site, whichever plugin loads first.
@@ -15,7 +15,7 @@
 
 class Mai_Logger {
 
-	const VERSION = '0.2.0';
+	const VERSION = '0.2.1';
 
 	/**
 	 * Display name used as the prefix on every log line.
@@ -28,7 +28,7 @@ class Mai_Logger {
 	 * Construct.
 	 *
 	 * Accepts either:
-	 * - A plugin slug string ('mai-sportsdataio'), used verbatim.
+	 * - A plugin slug string ('mai-example'), used verbatim.
 	 * - A file path (typically __FILE__ from the plugin's main file), in which case
 	 *   the slug is derived via plugin_basename( dirname( $value ) ).
 	 *
