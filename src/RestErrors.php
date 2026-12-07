@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || die;
  * reports a throwing permission callback with wp_trigger_error() only where
  * WordPress has it (6.4 and later), since this plugin supports 6.1.
  *
- * @since 1.3.8
+ * @since 1.4.0
  */
 final class RestErrors {
 
@@ -32,7 +32,7 @@ final class RestErrors {
 	 * Core's three argument errors, and the one it gives when a route-level
 	 * validate_callback returns false (class-wp-rest-request.php:983).
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const CORE_CODES = [
 		'rest_invalid_param',
@@ -44,7 +44,7 @@ final class RestErrors {
 	/**
 	 * Recorded namespaces, lowercased, to each one's slug.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @var array<string, string>
 	 */
@@ -53,7 +53,7 @@ final class RestErrors {
 	/**
 	 * The filter, kept so it is added once and can be found again.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @var \Closure|null
 	 */
@@ -62,7 +62,7 @@ final class RestErrors {
 	/**
 	 * Maps the argument errors of every route in a namespace.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string $namespace Such as `mai-analytics/v1`.
 	 * @param string $slug      Such as `mai_analytics`. Errors become {slug}_invalid_request.
@@ -85,7 +85,7 @@ final class RestErrors {
 	/**
 	 * The error a plugin's own checks return for a bad request.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string               $slug    The code prefix.
 	 * @param string               $message The error message.
@@ -100,7 +100,7 @@ final class RestErrors {
 	/**
 	 * Runs the permission check first, then remaps core's argument errors.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param mixed $response What core has so far. A WP_Error when an arg failed.
 	 * @param mixed $handler  The matched route handler.
@@ -175,7 +175,7 @@ final class RestErrors {
 	 * The slug of the recorded namespace a route is in, compared without case
 	 * because core matches routes without case.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string $route The request route.
 	 *

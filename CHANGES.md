@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.4.0 (12/7/26)
+
+* Added: A health check that fails while a views table from an older version is still waiting to be moved.
+* Added: A health check, "Items waiting for the provider", that warns while pages are waiting for their provider counts and fails when that list can't be read.
+* Added: The dashboard says so when its filters can't load, instead of leaving the dropdowns empty.
+* Added: [Developers] `Plugin::deactivate()` is public, so a plugin that bundles this one can clear its scheduled tasks from its own deactivation hook.
+* Changed: Updated the plugin updater to version 6.0.
+* Changed: Views of an author archive for someone with no published posts are no longer counted, and their count is no longer public, so the counts can't be used to find which user IDs exist.
+* Changed: Which posts, terms and archives are counted now follows WordPress's own "publicly viewable" rule, which only differs from before for post types, taxonomies or statuses registered with unusual settings. Attachment pages are still not counted.
+* Changed: The plugin header now says it needs WordPress 6.1.
+* Changed: The dashboard's term and author filters take up to 100 picks.
+* Changed: A failed attempt to create or move the views table is tried again at most once an hour, instead of on every page load.
+* Changed: [Developers] REST errors now carry a mai_analytics_* code and data.status. View errors keep "success": false and admin errors keep "message".
+* Changed: [Developers] Four error statuses changed: Sync Now answers 501 for a setup problem and 502 for a provider failure (was 500), Warm answers 501 mai_analytics_provider_required in self-hosted mode (was 400) and 502 for a provider failure (was 500), and a view that fails to save answers 503 with Retry-After (was 200).
+* Changed: [Developers] Core's argument errors answer 400 mai_analytics_invalid_request, after the permission check, so a signed-out request still gets 401.
+* Changed: [Developers] ID lists (trending terms, the dashboard's term and author filters) take at most 100 IDs.
+* Changed: [Developers] The dashboard search takes page and per_page and sends X-WP-Total and X-WP-TotalPages.
+* Changed: [Developers] Warm refuses a negative cursor, total_updated or total_iterated with 400 instead of turning it positive.
+* Changed: [Developers] A database failure while checking an author, reading trending, or reading any dashboard table, filter or search answers 503 instead of a 404, an empty list or zeros.
+* Changed: [Developers] Sync Now answers 429 mai_analytics_busy when a sync is already running and 503 when it could not read the views, instead of saying the sync is complete. `wp mai-analytics sync` and `wp mai-analytics seed` exit 1 whenever the sync did not run.
+* Changed: [Developers] Trending with a taxonomy that is unknown or not publicly viewable answers an empty list.
+* Changed: [Developers] The sync adds to view counts in one database update and then fires `updated_{type}_meta` as core does.
+* Fixed: View counts for drafts, private posts and other hidden items could be read by anyone. They now answer 404, and trending no longer lists them.
+* Fixed: A failed database read during a sync could replace an item's lifetime view count with only the views since the last sync, or set its total to zero.
+* Fixed: A view that failed to save was reported as saved.
+* Fixed: A sync that could not read new views skipped them, in both modes. They are now counted on the next run.
+* Fixed: A failed trending read during a sync cleared trending counts.
+* Fixed: In provider mode, a view of one post type archive kept every other archive from syncing until the next run.
+* Fixed: A provider sync could count an app view twice when it was saved during a long run, and lost the app views of pages it had not reached when it stopped early.
+* Fixed: A provider sync that stopped early, or whose provider failed for a batch, left those pages without their provider counts until each was viewed again. They are now listed, and the next sync fetches them. Their queued rows also stayed in the views table for good, and are now removed after the retention period.
+* Fixed: The provider sync's catchup event failed with a fatal error each time it fired, so a sync that stopped early was not continued until the next scheduled sync.
+* Fixed: Activating the plugin didn't schedule the sync until a later admin page load, and didn't schedule the daily trending cleanup.
+* Fixed: Moving views from an old table could drop that table after a failed copy, and the move failed on WordPress 6.1.
+* Fixed: A failed change to the views table during an update was reported as success, and the database version was recorded anyway.
+* Fixed: `wp mai-analytics health` exited 0 when a check failed, and `--fix` said the cron was rescheduled even when it wasn't.
+* Fixed: Deactivating left three scheduled tasks behind, and uninstalling left two.
+* Fixed: Uninstalling could delete another plugin's options or transients whose names only looked like this plugin's.
+* Fixed: The first page load after activation could print a "translation loading triggered too early" notice.
+
 ## 1.3.7 (10/3/26)
 
 * Changed: [Developers] Updated mai-logger to 0.2.0. When several plugins bundle it, the newest copy now loads, whichever plugin WordPress loads first. It loads through mai-package-loader 0.1.0, now bundled too.

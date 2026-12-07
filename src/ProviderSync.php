@@ -28,7 +28,7 @@ class ProviderSync {
 	 * the catchup, syncs them whether or not they were viewed again, and an
 	 * entry leaves the list only once its sync succeeded. Not autoloaded.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const UNREACHED_OPTION = 'mai_analytics_provider_unreached';
 
@@ -38,7 +38,7 @@ class ProviderSync {
 	 * chunk of 10. The list itself is small: 10,000 entries measured 0.5 MB,
 	 * written in 14 ms and read in 3 ms.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const UNREACHED_PER_RUN = 500;
 
@@ -90,7 +90,7 @@ class ProviderSync {
 	 *                    if a recent provider error is on file. Used by the
 	 *                    `wp mai-analytics sync --force` CLI flag.
 	 *
-	 * @since 1.3.8 Returns why the sync did not run, or null when it ran.
+	 * @since 1.4.0 Returns why the sync did not run, or null when it ran.
 	 *
 	 * @return ErrorCode|null ErrorCode::Busy when another sync holds the lock,
 	 *                        ErrorCode::ProviderRequestFailed when a recent
@@ -289,7 +289,7 @@ class ProviderSync {
 	 * from a missing option. An entry that is not [ type, ID, key ] is dropped
 	 * and logged.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return array<int, array{0: string, 1: int, 2: string}>|null The entries,
 	 *     [] when none are listed, or null when the option could not be read or
@@ -344,7 +344,7 @@ class ProviderSync {
 	 * Saves the list of objects a provider sync did not sync, and reads it
 	 * back. An empty list deletes the option. Tries twice, then logs.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param array<int, array{0: string, 1: int, 2: string}> $entries The entries to keep.
 	 *
@@ -382,7 +382,7 @@ class ProviderSync {
 	 * Merges listed entries and buffer objects into one list of buffer-style
 	 * objects, listed ones first, each object once.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param array<int, array{0: string, 1: int, 2: string}> $entries Listed entries.
 	 * @param array<int, object>                              $queued  Buffer objects with object_id, object_type and object_key.
@@ -411,7 +411,7 @@ class ProviderSync {
 	/**
 	 * A buffer object as a list entry.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param object $obj A row with object_id, object_type and object_key.
 	 *
@@ -424,7 +424,7 @@ class ProviderSync {
 	/**
 	 * Processes a single batch of objects: fetches provider views and merges with app buffer.
 	 *
-	 * @since 1.3.8 Takes the new app views, read once by sync(), instead of the
+	 * @since 1.4.0 Takes the new app views, read once by sync(), instead of the
 	 *              last sync date, and answers which objects it settled.
 	 *
 	 * @param WebViewProvider    $provider      The active provider instance.
@@ -677,7 +677,7 @@ class ProviderSync {
 	 * fallbacks, which now see a stale sync, wait instead of retrying a failing
 	 * sync on every request. Self-hosted Sync::sync() does the same.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param mixed  $stored The last sync time as stored before this run, or false.
 	 * @param string $what   What could not be read, for the log.
@@ -705,7 +705,7 @@ class ProviderSync {
 	 * Only the app counts: their web counts come from the provider as all-time
 	 * totals, so the next sync of each object catches those up.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param array              $objects Buffer objects with object_id, object_type and object_key.
 	 * @param array<string, int> $app_new New app views since the last sync, keyed by object_ref().
@@ -748,7 +748,7 @@ class ProviderSync {
 	/**
 	 * The key for one buffer object, so rows from different queries can be matched.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param object $row A row with object_id, object_type and object_key.
 	 *
@@ -761,7 +761,7 @@ class ProviderSync {
 	/**
 	 * Prunes buffer rows past retention, updates last sync time, and releases the concurrency lock.
 	 *
-	 * @since 1.3.8 Prunes web rows too. A web row an earlier run didn't reach
+	 * @since 1.4.0 Prunes web rows too. A web row an earlier run didn't reach
 	 *              was otherwise never deleted.
 	 *
 	 * @param \wpdb  $wpdb           The WordPress database instance.

@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || die;
  * builds `mai_analytics_invalid_request` for core's argument errors from the
  * slug it is given, and a test pins that the two agree.
  *
- * @since 1.3.8
+ * @since 1.4.0
  */
 enum ErrorCode: string {
 	case InvalidRequest        = 'mai_analytics_invalid_request';
@@ -30,7 +30,7 @@ enum ErrorCode: string {
 	/**
 	 * Gets the HTTP status for this error.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return int
 	 */
@@ -50,7 +50,7 @@ enum ErrorCode: string {
 	 * Whether a caller should wait and retry once, per the stack's rule that
 	 * every 429 and 503 carries data.retry_after and a Retry-After header.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return bool
 	 */

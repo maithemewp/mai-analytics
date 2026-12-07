@@ -279,7 +279,7 @@ class RestApi {
 	 * Over-fetches five times `per_page`, then drops rows outside the taxonomy
 	 * filter and items a signed-out visitor may not see.
 	 *
-	 * @since 1.3.8 Drops hidden items, answers 503 when a query fails, and
+	 * @since 1.4.0 Drops hidden items, answers 503 when a query fails, and
 	 *              answers an empty list for a taxonomy filter that is unknown
 	 *              or not publicly viewable.
 	 *
@@ -453,7 +453,7 @@ class RestApi {
 	/**
 	 * Builds the error for a request the route can't place.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return WP_REST_Response
 	 */
@@ -464,7 +464,7 @@ class RestApi {
 	/**
 	 * Builds the error for an item that is missing or hidden.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return WP_REST_Response
 	 */
@@ -475,7 +475,7 @@ class RestApi {
 	/**
 	 * Builds the error for a view refused as a bot.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return WP_REST_Response
 	 */
@@ -490,7 +490,7 @@ class RestApi {
 	 * in provider mode is only a signal to sync the item, so one already
 	 * queued since the last provider sync is skipped.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param int    $id          The object ID, or 0 for a post type archive.
 	 * @param string $type        The object type.
@@ -515,7 +515,7 @@ class RestApi {
 	/**
 	 * Builds the error for a view that could not be saved or checked.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string $message The message. Defaults to the one for a view that could not be saved.
 	 *
@@ -530,7 +530,7 @@ class RestApi {
 	/**
 	 * Builds the error for counts that could not be read.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return WP_REST_Response
 	 */
@@ -541,7 +541,7 @@ class RestApi {
 	/**
 	 * Validates that an object exists and is publicly viewable.
 	 *
-	 * @since 1.3.8 Returns null when the check for a user could not be read.
+	 * @since 1.4.0 Returns null when the check for a user could not be read.
 	 *
 	 * @param int    $id   The object ID.
 	 * @param string $type The object type: 'post', 'term', or 'user'.
@@ -576,7 +576,7 @@ class RestApi {
 	 * Checks whether a post type is publicly viewable (is_post_type_viewable()),
 	 * which is the rule for counting and showing its archive.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string $post_type The post type name.
 	 *
@@ -596,7 +596,7 @@ class RestApi {
 	 * first, does load terms. prime_for_output() loads the rest for the rows
 	 * returned.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string $type The object type: 'post', 'term', 'user' or 'post_type'.
 	 * @param array  $ids  Object IDs, or post type names for 'post_type'.
@@ -640,7 +640,7 @@ class RestApi {
 	 * table drops IDs whose user was deleted, so no user objects or meta are
 	 * loaded. The check for each user stops at its first matching post.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param int[] $ids User IDs.
 	 *
@@ -689,7 +689,7 @@ class RestApi {
 	/**
 	 * Primes the caches enrich_result() reads, for the rows being returned only.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string $type The object type: 'post', 'term', 'user' or 'post_type'.
 	 * @param int[]  $ids  The object IDs being returned.

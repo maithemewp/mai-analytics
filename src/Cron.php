@@ -27,7 +27,7 @@ class Cron {
 	 * plugin's autoloader. The bundled update checker clears its own hook, so
 	 * it isn't listed here.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const HOOKS = [
 		'mai_analytics_cron_sync',
@@ -43,7 +43,7 @@ class Cron {
 	 * plugins_loaded has fired, so Plugin::init() never ran, and
 	 * wp_schedule_event() refuses an unknown schedule.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -210,7 +210,7 @@ class Cron {
 	 *
 	 * Does nothing in self-hosted or disabled mode, where no catchup is scheduled.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */

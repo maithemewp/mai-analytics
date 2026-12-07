@@ -844,7 +844,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * objects it didn't reach, once. The breaker stops this run. The ten-minute
 	 * cap takes the same path out of the loop.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -954,7 +954,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * failed and the ones it never reached. The boundary still moves past their
 	 * buffer rows, so without the list nothing would sync them again.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -984,7 +984,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * A run whose batch failed books the catchup for after the backoff, as the
 	 * breaker path does, not for a minute out, when the breaker would refuse it.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1008,7 +1008,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	/**
 	 * With no fresh provider error, the catchup is still a minute out.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1033,7 +1033,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * The catchup syncs the listed objects with no new view of them, and the
 	 * list is gone once each synced.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1068,7 +1068,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	/**
 	 * A listed object stays listed until a sync of it succeeds.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1098,7 +1098,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * An object deleted since it was listed has nothing left to sync, so it
 	 * leaves the list instead of waiting there for good.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1118,7 +1118,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * A list that cannot be read stops the run with nothing changed, as a
 	 * failed buffer read does. It never reads as "nothing to do".
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1166,7 +1166,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	/**
 	 * A stored value that is not a list is a failed read too.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1187,7 +1187,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * One run takes at most UNREACHED_PER_RUN listed objects. The rest stay
 	 * listed, and a catchup is scheduled for them.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1214,7 +1214,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * The provider sync prunes web rows past retention, not only app rows, so
 	 * no row outlives retention in provider mode.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1245,7 +1245,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * The catchup event runs a provider sync. Its callback pointed at a method
 	 * that did not exist from 1.1.1 to 1.3.7, so every catchup fataled.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -1306,7 +1306,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * A read of the buffer that fails stops the sync with nothing written and
 	 * the last sync time put back, so the views are counted on the next run.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param string $marker Text that picks out the query to break.
 	 *
@@ -1391,7 +1391,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 	 * A failed count of app views in the trending window keeps the stored
 	 * trending, in sync and in warm, instead of writing the web count alone.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */

@@ -11,7 +11,7 @@ class Database {
 	 * Transient set for an hour after the table could not be created, so a
 	 * broken database is not hit with dbDelta() on every page load.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const RETRY_TRANSIENT = 'mai_analytics_db_retry';
 
@@ -19,7 +19,7 @@ class Database {
 	 * Transient set for an hour after an old table could not be copied or
 	 * renamed, so the migration is not retried on every page load.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const MIGRATE_RETRY_TRANSIENT = 'mai_analytics_migrate_retry';
 
@@ -28,14 +28,14 @@ class Database {
 	 * maybe_migrate_old_table() moves into the current one: the Mai Views era
 	 * and early Mai Analytics dev installs.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const LEGACY_TABLES = [ 'mai_views_buffer', 'mai_analytics_views' ];
 
 	/**
 	 * Finds an older table still waiting to be moved into the current one.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return string|null The prefixed table name, or null when none is left.
 	 */
@@ -73,7 +73,7 @@ class Database {
 	 * passes the name through esc_like(), so `_` matches any character, which is
 	 * harmless for this name. A test's `query` filter matches the plain name.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return bool
 	 */
@@ -92,7 +92,7 @@ class Database {
 	 * RETRY_TRANSIENT for an hour. A failed DESCRIBE doesn't count, since
 	 * dbDelta() runs one before it creates a missing table.
 	 *
-	 * @since 1.3.8 Returns whether the table is in place and up to date.
+	 * @since 1.4.0 Returns whether the table is in place and up to date.
 	 *
 	 * @return bool True when the table exists and every dbDelta() query worked.
 	 */
@@ -157,7 +157,7 @@ class Database {
 	/**
 	 * The database's message for the last failed query in a list of wpdb errors.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param array $errors Entries from the $EZSQL_ERROR global.
 	 *
@@ -306,7 +306,7 @@ class Database {
 	 * Uses the existing (object_id, object_type, viewed_at) index for fast lookups.
 	 * Sites with persistent object cache get a cache-first check for even faster dedup.
 	 *
-	 * @since 1.3.8 Takes `$object_key`, since every post type archive row has object_id 0.
+	 * @since 1.4.0 Takes `$object_key`, since every post type archive row has object_id 0.
 	 *
 	 * @param int    $object_id   The object ID.
 	 * @param string $object_type The object type.

@@ -16,14 +16,14 @@ defined( 'ABSPATH' ) || die;
  * progress, so these errors are built as a WP_REST_Response with the same
  * `code`, `message` and `data` shape core gives a WP_Error.
  *
- * @since 1.3.8
+ * @since 1.4.0
  */
 final class Errors {
 
 	/**
 	 * Builds an error response.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param ErrorCode $code    The error code.
 	 * @param string    $message The error message.

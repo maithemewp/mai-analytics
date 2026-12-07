@@ -283,7 +283,7 @@ class AdminRestApi {
 	 * earlier one means a query between them failed. last_error only holds the
 	 * most recent query's error, and a dashboard route runs several.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return int
 	 */
@@ -296,7 +296,7 @@ class AdminRestApi {
 	/**
 	 * Builds the error for dashboard data that could not be read.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return WP_REST_Response
 	 */
@@ -307,7 +307,7 @@ class AdminRestApi {
 	/**
 	 * Returns paginated top posts ranked by views or trending.
 	 *
-	 * @since 1.3.8 Answers 503 mai_analytics_database_error when a query fails.
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails.
 	 *
 	 * @param WP_REST_Request $request The incoming request with filter and pagination params.
 	 *
@@ -454,7 +454,7 @@ class AdminRestApi {
 	/**
 	 * Returns paginated top terms ranked by views or trending.
 	 *
-	 * @since 1.3.8 Answers 503 mai_analytics_database_error when a query fails.
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails.
 	 *
 	 * @param WP_REST_Request $request The incoming request with filter and pagination params.
 	 *
@@ -566,7 +566,7 @@ class AdminRestApi {
 	/**
 	 * Returns paginated top authors ranked by views or trending.
 	 *
-	 * @since 1.3.8 Answers 503 mai_analytics_database_error when a query fails.
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails.
 	 *
 	 * @param WP_REST_Request $request The incoming request with pagination params.
 	 *
@@ -725,7 +725,7 @@ class AdminRestApi {
 	 * options change much more slowly than the views numbers themselves and
 	 * this endpoint fires on every dashboard page load.
 	 *
-	 * @since 1.3.8 Answers 503 mai_analytics_database_error when a query fails,
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails,
 	 *              and caches nothing then.
 	 *
 	 * @param WP_REST_Request $request The incoming request.
@@ -812,7 +812,7 @@ class AdminRestApi {
 	/**
 	 * Searches authors or terms by name for the autocomplete filters.
 	 *
-	 * @since 1.3.8 Takes page and per_page, sends the total headers, and answers
+	 * @since 1.4.0 Takes page and per_page, sends the total headers, and answers
 	 *              503 when a query fails.
 	 *
 	 * @param WP_REST_Request $request The incoming request with type, taxonomy, search, page and per_page params.
@@ -922,7 +922,7 @@ class AdminRestApi {
 	/**
 	 * Builds the error for a search whose query failed.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return WP_REST_Response
 	 */
@@ -933,7 +933,7 @@ class AdminRestApi {
 	/**
 	 * Builds a search response: the bare array body plus the total headers.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param array $items    The rows for this page.
 	 * @param int   $total    The number of matching rows across every page.
@@ -953,7 +953,7 @@ class AdminRestApi {
 	 * Runs a sync now: the self-hosted sync, or a provider sync after a quick
 	 * connection check.
 	 *
-	 * @since 1.3.8 A sync that did not run answers 429 mai_analytics_busy or
+	 * @since 1.4.0 A sync that did not run answers 429 mai_analytics_busy or
 	 *              503 mai_analytics_database_error instead of "complete".
 	 *
 	 * @param WP_REST_Request $request The incoming request.
@@ -1027,7 +1027,7 @@ class AdminRestApi {
 	/**
 	 * Builds the error for a sync that did not run.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param ErrorCode $code Why it did not run, as Sync::sync() or ProviderSync::sync() returned it.
 	 *
@@ -1077,7 +1077,7 @@ class AdminRestApi {
 	 * client report honest progress instead of treating preserved-meta
 	 * batches as successes.
 	 *
-	 * @since 1.3.8 Errors carry code, message and data.status.
+	 * @since 1.4.0 Errors carry code, message and data.status.
 	 *
 	 * @param WP_REST_Request $request The incoming request.
 	 *

@@ -32,36 +32,6 @@ Updated: 2026-12-01 by Claude (Opus 5.5): CI token for the private maithemewp pa
 - Then restore `vendor/`: `composer install --no-dev`, `git checkout -- vendor/composer/installed.json vendor/composer/installed.php`, then `php ~/Plugins/mai-analytics/vendor/bin/deployable-guard check --root=<path relative to the main checkout>`. It must print "OK: committed autoloader is deployable as-is."
 - Commit no `vendor/` change on a feature branch.
 
-## Draft changelog, for `CHANGES.md` on the release commit only
-* Changed: [Developers] REST errors now carry a mai_analytics_* code and data.status. View errors keep "success": false and admin errors keep "message".
-* Changed: [Developers] Four error statuses changed: Sync Now answers 501 for a setup problem and 502 for a provider failure (was 500), Warm answers 501 mai_analytics_provider_required in self-hosted mode (was 400) and 502 for a provider failure (was 500), and a view that fails to save answers 503 with Retry-After (was 200).
-* Changed: [Developers] Core's argument errors answer 400 mai_analytics_invalid_request, after the permission check, so a signed-out request still gets 401.
-* Changed: [Developers] ID lists (trending terms, the dashboard's term and author filters) take at most 100 IDs.
-* Changed: [Developers] The dashboard search takes page and per_page and sends X-WP-Total and X-WP-TotalPages.
-* Changed: [Developers] Warm refuses a negative cursor, total_updated or total_iterated with 400 instead of turning it positive.
-* Changed: [Developers] A database failure while checking an author, reading trending, or reading any dashboard table, filter or search answers 503 instead of a 404, an empty list or zeros.
-* Changed: [Developers] Sync Now answers 429 mai_analytics_busy when a sync is already running and 503 when it could not read the views, instead of saying the sync is complete. `wp mai-analytics sync` exits 1 in both cases.
-* Changed: [Developers] Trending with a taxonomy that is unknown or not publicly viewable answers an empty list.
-* Changed: Views of an author archive for someone with no published posts are no longer counted, and their count is no longer public, so the counts can't be used to find which user IDs exist.
-* Changed: Which posts, terms and archives are counted now follows WordPress's own "publicly viewable" rule, which only differs from before for post types, taxonomies or statuses registered with unusual settings. Attachment pages are still not counted.
-* Changed: The plugin header now says it needs WordPress 6.1, which it already did.
-* Fixed: View counts for drafts, private posts and other hidden items could be read by anyone. They now answer 404, and trending no longer lists them.
-* Fixed: A view that failed to save was reported as saved.
-* Fixed: A sync that could not read new views skipped them, in both modes. They are now counted on the next run.
-* Fixed: A failed trending read during a sync cleared trending counts.
-* Fixed: In provider mode, a view of one post type archive kept every other archive from syncing until the next run.
-* Fixed: A provider sync could count an app view twice when it was saved during a long run, and lost the app views of pages it had not reached when it stopped early.
-* Fixed: A provider sync that stopped early, or whose provider failed for a batch, left those pages without their provider counts until each was viewed again. They are now listed, and the next sync fetches them. Their queued rows also stayed in the views table for good, and are now removed after the retention period.
-* Fixed: The provider sync's catchup event failed with a fatal error each time it fired, so a sync that stopped early was not continued until the next scheduled sync.
-* Fixed: Moving views from an old table could drop that table after a failed copy, and the move failed on WordPress 6.1.
-* Fixed: A failed change to the views table during an update was reported as success.
-* Added: A health check that fails while a views table from an older version is still waiting to be moved.
-* Added: The dashboard says so when its filters can't load, instead of leaving the dropdowns empty.
-* Fixed: `wp mai-analytics health` exited 0 when a check failed, and `--fix` said the cron was rescheduled even when it wasn't.
-* Fixed: Deactivating left three scheduled tasks behind, and uninstalling left two.
-* Fixed: The database version could be recorded when the table had not been created.
-* Fixed: Sync Now answered a server error for a setup problem.
-* Fixed: The first page load after activation could print a "translation loading triggered too early" notice.
 
 ## Gotchas
 - The tracker is off on a non-production site. The e2e turns it on with a must-use file, only for requests carrying its run's cookie.

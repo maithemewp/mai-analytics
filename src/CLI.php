@@ -540,7 +540,7 @@ class CLI {
 	/**
 	 * Says why a sync did not run.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param ErrorCode $code What Sync::sync() or ProviderSync::sync() returned.
 	 *

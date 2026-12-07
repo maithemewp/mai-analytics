@@ -62,7 +62,7 @@ class Plugin {
 	 * init() never ran. This registers the 15-minute schedule itself first,
 	 * because wp_schedule_event() refuses an unknown schedule.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */
@@ -90,7 +90,7 @@ class Plugin {
 	 *
 	 * Public so a plugin that bundles this one can call it from its own deactivation hook.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @return void
 	 */

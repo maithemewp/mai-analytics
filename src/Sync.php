@@ -10,7 +10,7 @@ class Sync {
 	 * Views are split by source (web/app) into separate meta keys, with a computed total.
 	 * Trending is a single merged key from all sources.
 	 *
-	 * @since 1.3.8 Returns why the sync did not run, or null when it ran.
+	 * @since 1.4.0 Returns why the sync did not run, or null when it ran.
 	 *
 	 * @return ErrorCode|null ErrorCode::Busy when another sync holds the lock,
 	 *                        ErrorCode::DatabaseError when a buffer read failed
@@ -197,7 +197,7 @@ class Sync {
 	 * now see a stale sync, wait out its five minutes instead of retrying a
 	 * failing sync on every view and admin page load.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param mixed  $stored The last sync time as stored before this run, or false.
 	 * @param string $what   What could not be read, for the log.

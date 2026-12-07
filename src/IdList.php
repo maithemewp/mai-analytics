@@ -12,14 +12,14 @@ defined( 'ABSPATH' ) || die;
  *
  * Only the count is checked. How each entry is parsed stays with the route.
  *
- * @since 1.3.8
+ * @since 1.4.0
  */
 final class IdList {
 
 	/**
 	 * The most IDs one list may hold.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 */
 	public const MAX = 100;
 
@@ -28,7 +28,7 @@ final class IdList {
 	 *
 	 * Used as a REST `validate_callback`, so a list over the limit answers 400.
 	 *
-	 * @since 1.3.8
+	 * @since 1.4.0
 	 *
 	 * @param mixed $value The raw param value.
 	 *
