@@ -423,6 +423,24 @@ class Sync {
 
 		if ( 0 === $updated ) {
 			add_metadata( $object_type, $object_id, $key, $delta, true );
+			return;
+		}
+
+		// Tell listeners, as update_metadata() does (wp-includes/meta.php:353).
+		// Core's own listeners bump the cache's last_changed key, and search
+		// plugins such as ElasticPress reindex from it.
+		$id_column = 'user' === $object_type ? 'umeta_id' : 'meta_id';
+		$rows      = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT {$id_column} AS meta_id, meta_value FROM {$table} WHERE {$column} = %d AND meta_key = %s",
+				$object_id,
+				$key
+			)
+		);
+
+		foreach ( (array) $rows as $row ) {
+			/** This action is documented in wp-includes/meta.php */
+			do_action( "updated_{$object_type}_meta", (int) $row->meta_id, $object_id, $key, $row->meta_value );
 		}
 	}
 

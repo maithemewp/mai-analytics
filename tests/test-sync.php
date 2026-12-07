@@ -328,6 +328,24 @@ class Test_Sync extends WP_UnitTestCase {
 	/**
 	 * @dataProvider meta_types
 	 */
+	public function test_increment_fires_the_updated_meta_action( string $type ): void {
+		$id      = $this->make_object( $type );
+		$meta_id = add_metadata( $type, $id, 'mai_views_web', 10, true );
+		$calls   = [];
+		$watch   = function ( $mid, $oid, $key, $value ) use ( &$calls ) {
+			$calls[] = [ (int) $mid, (int) $oid, $key, (string) $value ];
+		};
+
+		add_action( "updated_{$type}_meta", $watch, 10, 4 );
+		Sync::update_meta( $id, $type, 'mai_views_web', 'increment', 5 );
+		remove_action( "updated_{$type}_meta", $watch, 10 );
+
+		$this->assertSame( [ [ $meta_id, $id, 'mai_views_web', '15' ] ], $calls );
+	}
+
+	/**
+	 * @dataProvider meta_types
+	 */
 	public function test_increment_adds_the_row_when_there_is_none( string $type ): void {
 		$id = $this->make_object( $type );
 
