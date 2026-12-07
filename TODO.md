@@ -1,21 +1,13 @@
 # TODO
 
-## Review fixes (2026-11-19)
+## Test gaps
 
-- Merged into `develop` on 2026-11-19, after the alignment pass. Waiting on the release decision.
-
-## End-to-end tests (2026-11-20)
-
-- `bin/e2e.js` on `feat/e2e` ran fully green on the shared production-copy site at 69dfa56 (2026-11-20): 237 checks, against develop 24d8ab5.
-- `fix/provider-unreached`, cut from `feat/e2e`: a stopped or failed provider sync lists the objects it did not sync, and the catchup syncs them. Web rows past retention are pruned. Its e2e ran green at 01af9d8. Waits on the coordinator's merge.
 - Site Kit and Jetpack have unit tests only. Nothing runs them end to end, because both need a connected account. This is a known gap, not coverage.
 - Uninstall has unit tests only (`tests/test-uninstall.php`). The e2e leaves it out on purpose: on a shared site it would delete the site's own options and table.
 
-## Do at the release
-
-- Commit the no-dev `vendor/composer/installed.php` and `installed.json`. The committed copies were written by a dev install (`'dev' => true`, dev packages listed). Keep both tracked (mai-coordinator, 2026-11-18), because mai-package-loader reads `installed.php` at runtime. Steps and the loader lines are in STATE.md, "Vendor".
-
 ## Later
+
+- Mark AGENTS.md, CLAUDE.md, STATE.md and TODO.md `export-ignore` in `.gitattributes`. Mai Publisher installs this plugin from GitHub's zipball, so these working files now ship inside it.
 
 - Swap `src/RestErrors.php` for `Mai\Items\RestErrors` from mai-items-core once that library is tagged and the PHP floor question (8.1 here, 8.2 there) is settled with Mike.
 - `mai_analytics_matomo_bulk_chunk` runs twice: in `Settings::get()` (`src/Settings.php:49`) and in Matomo (`src/Providers/Matomo.php:173`).
