@@ -344,6 +344,8 @@ class Sync {
 	/**
 	 * Updates a meta value for a post, term, or user.
 	 *
+	 * @since 1.4.0 Increments in SQL, so a failed meta read can't replace the stored count.
+	 *
 	 * @param int    $object_id   The post, term, or user ID.
 	 * @param string $object_type The object type: 'post', 'term', or 'user'.
 	 * @param string $key         The meta key to update.
@@ -354,23 +356,74 @@ class Sync {
 	 */
 	public static function update_meta( int $object_id, string $object_type, string $key, string $mode, int $value ): void {
 		$functions = [
-			'post' => [ 'get' => 'get_post_meta', 'update' => 'update_post_meta' ],
-			'term' => [ 'get' => 'get_term_meta', 'update' => 'update_term_meta' ],
-			'user' => [ 'get' => 'get_user_meta', 'update' => 'update_user_meta' ],
+			'post' => 'update_post_meta',
+			'term' => 'update_term_meta',
+			'user' => 'update_user_meta',
 		];
 
 		if ( ! isset( $functions[ $object_type ] ) ) {
 			return;
 		}
 
-		$func = $functions[ $object_type ];
-
 		if ( 'increment' === $mode ) {
-			$current = (int) call_user_func( $func['get'], $object_id, $key, true );
-			$value   = $current + $value;
+			self::increment_meta( $object_id, $object_type, $key, $value );
+			return;
 		}
 
-		call_user_func( $func['update'], $object_id, $key, $value );
+		call_user_func( $functions[ $object_type ], $object_id, $key, $value );
+	}
+
+	/**
+	 * Adds to a meta value in one UPDATE, adding the row when there is none.
+	 *
+	 * Reading the value, adding and writing it back would turn a failed read
+	 * into a lost count: core caches an empty list for an object whose meta
+	 * read failed (wp-includes/meta.php, update_meta_cache()), so the read
+	 * gives 0 and the write replaces the lifetime count with this run's delta.
+	 * A failed UPDATE keeps the stored value and loses only this delta.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int    $object_id   The post, term, or user ID.
+	 * @param string $object_type The object type: 'post', 'term', or 'user'.
+	 * @param string $key         The meta key.
+	 * @param int    $delta       The amount to add.
+	 *
+	 * @return void
+	 */
+	private static function increment_meta( int $object_id, string $object_type, string $key, int $delta ): void {
+		global $wpdb;
+
+		$table = _get_meta_table( $object_type );
+
+		if ( ! $table ) {
+			return;
+		}
+
+		// The column name follows core's rule (wp-includes/meta.php, update_metadata()).
+		$column = sanitize_key( $object_type . '_id' );
+
+		// A value that isn't a whole number counts as 0, as the PHP cast did,
+		// instead of failing the UPDATE in strict mode.
+		$updated = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$table} SET meta_value = IF( meta_value REGEXP '^[0-9]+$', meta_value, 0 ) + %d WHERE {$column} = %d AND meta_key = %s",
+				$delta,
+				$object_id,
+				$key
+			)
+		);
+
+		wp_cache_delete( $object_id, $object_type . '_meta' );
+
+		if ( false === $updated ) {
+			mai_analytics_logger()->error( sprintf( 'Sync could not add %d to %s for %s %d: %s. The stored count was kept.', $delta, $key, $object_type, $object_id, $wpdb->last_error ) );
+			return;
+		}
+
+		if ( 0 === $updated ) {
+			add_metadata( $object_type, $object_id, $key, $delta, true );
+		}
 	}
 
 	/**
