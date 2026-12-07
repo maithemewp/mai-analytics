@@ -4,9 +4,14 @@
 # composer's dist download excludes these. It does NOT affect this plugin's own
 # standalone raw-git-tree deploy (a working-tree checkout ignores export-ignore).
 # Takes effect for versions tagged after this file is added.
+/.distignore      export-ignore
 /.github          export-ignore
 /.gitattributes   export-ignore
 /.gitignore       export-ignore
+/AGENTS.md        export-ignore
+/CLAUDE.md        export-ignore
+/STATE.md         export-ignore
+/TODO.md          export-ignore
 /bin              export-ignore
 /docs             export-ignore
 /tests            export-ignore

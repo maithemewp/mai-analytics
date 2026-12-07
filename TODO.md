@@ -7,8 +7,6 @@
 
 ## Later
 
-- Mark AGENTS.md, CLAUDE.md, STATE.md and TODO.md `export-ignore` in `.gitattributes`. Mai Publisher installs this plugin from GitHub's zipball, so these working files now ship inside it.
-
 - Swap `src/RestErrors.php` for `Mai\Items\RestErrors` from mai-items-core once that library is tagged and the PHP floor question (8.1 here, 8.2 there) is settled with Mike.
 - `mai_analytics_matomo_bulk_chunk` runs twice: in `Settings::get()` (`src/Settings.php:49`) and in Matomo (`src/Providers/Matomo.php:173`).
 - The settings page notice and row and the Health check only see a stored provider error for Site Kit (`src/AdminSettings.php:50`, `:308`, `src/Health.php:124`). Read `Sync::get_last_error()` there instead.
