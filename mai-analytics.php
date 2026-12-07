@@ -4,7 +4,8 @@
  * Plugin Name:     Mai Analytics
  * Plugin URI:      https://bizbudding.com/
  * Description:     View tracking for posts, terms, and authors. Supports self-hosted tracking, Google Analytics (via Site Kit), Matomo, and Jetpack Stats.
- * Version:         1.3.7
+ * Version:         1.4.0
+ * Requires at least: 6.1
  * Requires PHP:    8.1
  *
  * Author:          BizBudding
@@ -19,11 +20,10 @@ if ( defined( 'MAI_ANALYTICS_VERSION' ) ) {
 	return;
 }
 
-use Mai\Analytics\Database;
 use Mai\Analytics\Plugin;
 
 // Constants.
-define( 'MAI_ANALYTICS_VERSION', '1.3.7' );
+define( 'MAI_ANALYTICS_VERSION', '1.4.0' );
 define( 'MAI_ANALYTICS_DB_VERSION', '1.0.2' );
 define( 'MAI_ANALYTICS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MAI_ANALYTICS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -53,16 +53,12 @@ require_once __DIR__ . '/includes/functions.php';
 
 // Activation: create database table and schedule cron.
 register_activation_hook( __FILE__, function(): void {
-	Database::create_table();
-
-	if ( ! wp_next_scheduled( 'mai_analytics_cron_sync' ) ) {
-		wp_schedule_event( time(), 'mai_analytics_15min', 'mai_analytics_cron_sync' );
-	}
+	Plugin::activate();
 } );
 
-// Deactivation: clear scheduled cron.
+// Deactivation: clear every scheduled cron hook. Data stays.
 register_deactivation_hook( __FILE__, function(): void {
-	wp_clear_scheduled_hook( 'mai_analytics_cron_sync' );
+	Plugin::deactivate();
 } );
 
 // Initialize on plugins_loaded.

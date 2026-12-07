@@ -125,7 +125,13 @@ class Stats {
 	 * Recomputes an object's total views as max( web + app, trending ), preserving
 	 * the floor invariant that total is never below the trending value.
 	 *
+	 * Reads the object's meta fresh from the database. When that read fails,
+	 * the stored total is kept and nothing is left cached, because core caches
+	 * an empty list for an object whose meta read failed
+	 * (wp-includes/meta.php, update_meta_cache()), which would read as zeros.
+	 *
 	 * @since 1.3.0
+	 * @since 1.4.0 Keeps the stored total when the meta read fails.
 	 *
 	 * @param int    $object_id   The post, term, or user ID.
 	 * @param string $object_type The object type: 'post', 'term', or 'user'.
@@ -133,9 +139,30 @@ class Stats {
 	 * @return void
 	 */
 	public static function recompute_total( int $object_id, string $object_type ): void {
-		$web      = (int) Sync::get_meta( $object_id, $object_type, 'mai_views_web' );
-		$app      = (int) Sync::get_meta( $object_id, $object_type, 'mai_views_app' );
-		$trending = (int) Sync::get_meta( $object_id, $object_type, 'mai_trending' );
+		// wpdb adds every failed query to this global, even with errors
+		// suppressed. The cached getter runs no query, so last_error can't tell.
+		global $EZSQL_ERROR;
+
+		$cache_group = $object_type . '_meta';
+
+		wp_cache_delete( $object_id, $cache_group );
+
+		$errors_before = is_array( $EZSQL_ERROR ) ? count( $EZSQL_ERROR ) : 0;
+		$web           = (int) Sync::get_meta( $object_id, $object_type, 'mai_views_web' );
+		$app           = (int) Sync::get_meta( $object_id, $object_type, 'mai_views_app' );
+		$trending      = (int) Sync::get_meta( $object_id, $object_type, 'mai_trending' );
+		$errors_after  = is_array( $EZSQL_ERROR ) ? count( $EZSQL_ERROR ) : 0;
+
+		if ( $errors_after > $errors_before ) {
+			wp_cache_delete( $object_id, $cache_group );
+
+			$last = end( $EZSQL_ERROR );
+
+			mai_analytics_logger()->error( sprintf( 'Sync could not read the view counts of %s %d to total them: %s. The stored total was kept.', $object_type, $object_id, (string) ( $last['error_str'] ?? '' ) ) );
+
+			return;
+		}
+
 		Sync::update_meta( $object_id, $object_type, 'mai_views', 'replace', max( $web + $app, $trending ) );
 	}
 
@@ -417,9 +444,9 @@ class Stats {
 
 		$note = '';
 		if ( $is_provider && ! $provider_healthy ) {
-			$note = ' [provider unhealthy — stale prune skipped]';
+			$note = ' [provider unhealthy, so the stale prune was skipped]';
 		} elseif ( 'self_hosted' === $source && ! $buffer_live ) {
-			$note = ' [buffer not live — stale prune skipped]';
+			$note = ' [buffer not live, so the stale prune was skipped]';
 		}
 
 		$logger = new \Mai_Logger( 'mai-analytics' );
@@ -459,7 +486,7 @@ class Stats {
 
 		if ( $fraction > 0 && $before > 0 && ( $stale_deleted / $before ) >= $fraction ) {
 			$logger->warning( sprintf(
-				'Trending prune removed %d of %d trending rows (%d%%) via staleness in one run — verify this was intended.',
+				'Trending prune removed %d of %d trending rows (%d%%) via staleness in one run. Check this was intended.',
 				$stale_deleted,
 				$before,
 				(int) round( ( $stale_deleted / $before ) * 100 )

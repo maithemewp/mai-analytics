@@ -1,6 +1,7 @@
 <?php
 
 use Mai\Analytics\Database;
+use Mai\Analytics\ErrorCode;
 use Mai\Analytics\Sync;
 
 class Test_Admin_REST_API extends WP_UnitTestCase {
@@ -29,6 +30,7 @@ class Test_Admin_REST_API extends WP_UnitTestCase {
 		$response = $this->server->dispatch( $request );
 
 		$this->assertEquals( 401, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
 	}
 
 	public function test_subscriber_denied(): void {
@@ -38,6 +40,7 @@ class Test_Admin_REST_API extends WP_UnitTestCase {
 		$response = $this->server->dispatch( $request );
 
 		$this->assertEquals( 403, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
 	}
 
 	public function test_editor_allowed(): void {
@@ -600,6 +603,534 @@ class Test_Admin_REST_API extends WP_UnitTestCase {
 		$this->assertContains( $id1, $ids );
 		$this->assertContains( $id2, $ids );
 		$this->assertNotContains( $id3, $ids );
+	}
+
+	/**
+	 * Registers a provider whose every call fails with the stored error "down".
+	 */
+	private function register_failing_provider(): void {
+		add_filter( 'mai_analytics_providers', function () {
+			return [ new class() implements \Mai\Analytics\WebViewProvider {
+				public function get_slug(): string { return 'failing_provider'; }
+				public function get_label(): string { return 'Failing'; }
+				public function is_available(): bool { return true; }
+				public function get_batch_size(): int { return 50; }
+				public function get_settings_fields(): array { return []; }
+
+				public function get_views( array $paths, array $windows ): ?array {
+					Sync::set_provider_error( 'down' );
+					return null;
+				}
+			} ];
+		} );
+
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'failing_provider', 'sync_user' => 1 ] );
+	}
+
+	private function as_admin(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+	}
+
+	private function post_admin( string $route, array $params = [] ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/mai-analytics/v1/admin/' . $route );
+
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
+		}
+
+		return $this->server->dispatch( $request );
+	}
+
+	public function test_sync_now_without_provider(): void {
+		$this->as_admin();
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'nobody_has_this' ] );
+
+		$response = $this->post_admin( 'sync-now' );
+		$data     = $response->get_data();
+
+		$this->assertSame( 501, $response->get_status() );
+		$this->assertSame( ErrorCode::ProviderUnavailable->value, $data['code'] );
+		$this->assertNotEmpty( $data['message'] );
+	}
+
+	public function test_sync_now_provider_error(): void {
+		$this->as_admin();
+		$this->register_failing_provider();
+
+		$response = $this->post_admin( 'sync-now' );
+		$data     = $response->get_data();
+
+		$this->assertSame( 502, $response->get_status() );
+		$this->assertSame( ErrorCode::ProviderRequestFailed->value, $data['code'] );
+		$this->assertSame( 'down', $data['message'] );
+	}
+
+	/**
+	 * Registers a provider that answers 5 views for every path and window.
+	 */
+	private function register_working_provider(): void {
+		add_filter( 'mai_analytics_providers', function () {
+			return [ new class() implements \Mai\Analytics\WebViewProvider {
+				public function get_slug(): string { return 'working_provider'; }
+				public function get_label(): string { return 'Working'; }
+				public function is_available(): bool { return true; }
+				public function get_batch_size(): int { return 50; }
+				public function get_settings_fields(): array { return []; }
+
+				public function get_views( array $paths, array $windows ): ?array {
+					return array_fill_keys( $paths, array_fill_keys( array_keys( $windows ), 5 ) );
+				}
+			} ];
+		} );
+
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'working_provider', 'sync_user' => 1 ] );
+	}
+
+	/**
+	 * Runs Sync Now while every buffer query containing `$marker` fails.
+	 */
+	private function sync_now_with_failing( string $marker ): WP_REST_Response {
+		global $wpdb;
+
+		$table      = Database::get_table_name();
+		$suppressed = $wpdb->suppress_errors( true );
+		$break      = function ( $query ) use ( $marker, $table ) {
+			if ( str_contains( $query, $marker ) && str_contains( $query, $table ) ) {
+				return str_replace( $table, 'mai_analytics_missing_table', $query );
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $break );
+
+		try {
+			return $this->post_admin( 'sync-now' );
+		} finally {
+			remove_filter( 'query', $break );
+			$wpdb->suppress_errors( $suppressed );
+		}
+	}
+
+	/**
+	 * Asserts a sync that did not run: its code, status, retry wait and header.
+	 */
+	private function assert_sync_not_run( WP_REST_Response $response, ErrorCode $code ): void {
+		$data = $response->get_data();
+
+		$this->assertSame( $code->status(), $response->get_status() );
+		$this->assertSame( $code->value, $data['code'] );
+		$this->assertSame( $code->status(), $data['data']['status'] );
+		$this->assertSame( 1, $data['data']['retry_after'] );
+		$this->assertSame( '1', $response->get_headers()['Retry-After'] );
+		$this->assertStringNotContainsString( 'complete', $data['message'] );
+	}
+
+	public function test_sync_now_self_hosted_runs(): void {
+		$this->as_admin();
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'self_hosted' ] );
+
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		Database::insert_view( $post_id, 'post' );
+
+		$response = $this->post_admin( 'sync-now' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ 'message' => 'Self-hosted sync complete.' ], $response->get_data() );
+		$this->assertSame( 1, (int) get_post_meta( $post_id, 'mai_views', true ) );
+	}
+
+	public function test_sync_now_self_hosted_busy_answers_429(): void {
+		$this->as_admin();
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'self_hosted' ] );
+		set_transient( 'mai_analytics_syncing', 1, 60 );
+
+		$response = $this->post_admin( 'sync-now' );
+		delete_transient( 'mai_analytics_syncing' );
+
+		$this->assert_sync_not_run( $response, ErrorCode::Busy );
+	}
+
+	public function test_sync_now_self_hosted_read_failure_answers_503(): void {
+		$this->as_admin();
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'self_hosted' ] );
+		Database::insert_view( self::factory()->post->create( [ 'post_status' => 'publish' ] ), 'post' );
+
+		$response = $this->sync_now_with_failing( 'COUNT(*) as cnt' );
+		delete_transient( 'mai_analytics_syncing' );
+
+		$this->assert_sync_not_run( $response, ErrorCode::DatabaseError );
+	}
+
+	public function test_sync_now_provider_runs(): void {
+		$this->as_admin();
+		$this->register_working_provider();
+
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		Database::insert_view( $post_id, 'post' );
+
+		$response = $this->post_admin( 'sync-now' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ 'message' => 'Sync complete. Processed 1 objects.' ], $response->get_data() );
+		$this->assertSame( 5, (int) get_post_meta( $post_id, 'mai_views_web', true ) );
+	}
+
+	public function test_sync_now_provider_busy_answers_429(): void {
+		$this->as_admin();
+		$this->register_working_provider();
+		Database::insert_view( self::factory()->post->create( [ 'post_status' => 'publish' ] ), 'post' );
+		set_transient( 'mai_analytics_provider_syncing', 1, 60 );
+
+		$response = $this->post_admin( 'sync-now' );
+		delete_transient( 'mai_analytics_provider_syncing' );
+
+		$this->assert_sync_not_run( $response, ErrorCode::Busy );
+	}
+
+	public function test_sync_now_provider_queue_read_failure_answers_503(): void {
+		$this->as_admin();
+		$this->register_working_provider();
+		Database::insert_view( self::factory()->post->create( [ 'post_status' => 'publish' ] ), 'post' );
+
+		$response = $this->sync_now_with_failing( 'SELECT DISTINCT object_id, object_type, object_key' );
+		delete_transient( 'mai_analytics_provider_syncing' );
+
+		$this->assert_sync_not_run( $response, ErrorCode::DatabaseError );
+	}
+
+	/**
+	 * Runs a dashboard GET while every meta query containing `$marker` fails.
+	 */
+	private function dashboard_with_failing( string $route, string $marker ): WP_REST_Response {
+		global $wpdb;
+
+		$suppressed = $wpdb->suppress_errors( true );
+		$break      = function ( $query ) use ( $marker, $wpdb ) {
+			if ( ! str_contains( $query, $marker ) ) {
+				return $query;
+			}
+
+			return str_replace( [ $wpdb->postmeta, $wpdb->termmeta, $wpdb->usermeta ], 'mai_analytics_missing_table', $query );
+		};
+
+		add_filter( 'query', $break );
+
+		try {
+			return $this->server->dispatch( new WP_REST_Request( 'GET', '/mai-analytics/v1/admin/' . $route ) );
+		} finally {
+			remove_filter( 'query', $break );
+			$wpdb->suppress_errors( $suppressed );
+		}
+	}
+
+	/**
+	 * Gives one post, term and author views, so every dashboard query has rows.
+	 */
+	private function seed_dashboard_rows(): void {
+		$author  = self::factory()->user->create();
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish', 'post_author' => $author ] );
+		$term_id = self::factory()->category->create();
+
+		update_post_meta( $post_id, 'mai_views', 5 );
+		update_post_meta( $post_id, 'mai_views_web', 5 );
+		update_term_meta( $term_id, 'mai_views', 5 );
+		update_term_meta( $term_id, 'mai_views_web', 5 );
+		update_user_meta( $author, 'mai_views', 5 );
+		update_user_meta( $author, 'mai_views_web', 5 );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function failing_dashboard_reads(): array {
+		return [
+			'top posts'                => [ 'top/posts', 'mai_views' ],
+			'top posts breakdown'      => [ 'top/posts', 'mai_views_web' ],
+			'top terms'                => [ 'top/terms', 'mai_views' ],
+			'top terms breakdown'      => [ 'top/terms', 'mai_views_web' ],
+			'top authors'              => [ 'top/authors', 'mai_views' ],
+			'top authors breakdown'    => [ 'top/authors', 'mai_views_web' ],
+			'filters'                  => [ 'filters', 'mai_views' ],
+		];
+	}
+
+	/**
+	 * @dataProvider failing_dashboard_reads
+	 */
+	public function test_dashboard_read_failure_answers_503( string $route, string $marker ): void {
+		$this->as_admin();
+		$this->seed_dashboard_rows();
+		delete_transient( 'mai_analytics_admin_filters' );
+
+		$response = $this->dashboard_with_failing( $route, $marker );
+		$data     = $response->get_data();
+
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertSame( ErrorCode::DatabaseError->value, $data['code'] );
+		$this->assertSame( '1', $response->get_headers()['Retry-After'] );
+		$this->assertFalse( get_transient( 'mai_analytics_admin_filters' ), 'A failed read is never cached.' );
+	}
+
+	public function test_dashboard_reads_answer_200_when_queries_work(): void {
+		$this->as_admin();
+		$this->seed_dashboard_rows();
+
+		foreach ( [ 'top/posts', 'top/terms', 'top/authors', 'filters' ] as $route ) {
+			$response = $this->server->dispatch( new WP_REST_Request( 'GET', '/mai-analytics/v1/admin/' . $route ) );
+
+			$this->assertSame( 200, $response->get_status(), $route );
+		}
+	}
+
+	public function test_warm_in_self_hosted_mode(): void {
+		$this->as_admin();
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'self_hosted' ] );
+
+		$response = $this->post_admin( 'warm' );
+		$data     = $response->get_data();
+
+		$this->assertSame( 501, $response->get_status() );
+		$this->assertSame( ErrorCode::ProviderRequired->value, $data['code'] );
+		$this->assertSame( 'Warm is only available in provider mode.', $data['message'] );
+	}
+
+	public function test_warm_provider_error_keeps_progress(): void {
+		$this->as_admin();
+		$this->register_failing_provider();
+
+		$response = $this->post_admin( 'warm', [ 'force' => true ] );
+		$data     = $response->get_data();
+
+		$this->assertSame( 502, $response->get_status() );
+		$this->assertSame( ErrorCode::ProviderRequestFailed->value, $data['code'] );
+		$this->assertSame( 'down', $data['message'] );
+
+		// The batch was walked over, but nothing was updated.
+		$this->assertSame( 1, $data['batch'] );
+		$this->assertSame( 1, $data['next_cursor'] );
+		$this->assertSame( 0, $data['updated'] );
+		$this->assertSame( 0, $data['total_updated'] );
+		$this->assertGreaterThan( 0, $data['iterated'] );
+		$this->assertSame( $data['iterated'], $data['total_iterated'] );
+		$this->assertIsBool( $data['done'] );
+	}
+
+	public function test_warm_batch_success(): void {
+		$this->as_admin();
+		$this->register_working_provider();
+		self::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		$response = $this->post_admin( 'warm', [ 'force' => true ] );
+		$data     = $response->get_data();
+		$updated  = $data['updated'];
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertArrayNotHasKey( 'code', $data );
+		$this->assertGreaterThan( 0, $updated );
+		$this->assertSame( $updated, $data['total_updated'] );
+		$this->assertSame( 1, $data['next_cursor'] );
+
+		if ( $data['done'] ) {
+			$this->assertSame( sprintf( 'Warm complete. Updated %d objects.', $updated ), $data['message'] );
+		} else {
+			$this->assertArrayNotHasKey( 'message', $data );
+		}
+	}
+
+	public function test_warm_past_the_last_batch_is_complete(): void {
+		$this->as_admin();
+		$this->register_working_provider();
+
+		$response = $this->post_admin( 'warm', [ 'cursor' => 999, 'total_updated' => 3, 'total_iterated' => 4 ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			[
+				'done'           => true,
+				'total_updated'  => 3,
+				'total_iterated' => 4,
+				'message'        => 'Warm complete. Updated 3 objects.',
+			],
+			$response->get_data()
+		);
+	}
+
+	public function test_warm_refuses_negative_args(): void {
+		$this->as_admin();
+		$this->register_failing_provider();
+
+		foreach ( [ 'cursor', 'total_updated', 'total_iterated' ] as $arg ) {
+			$response = $this->post_admin( 'warm', [ $arg => -1 ] );
+
+			$this->assertSame( 400, $response->get_status(), $arg );
+			$this->assertSame( ErrorCode::InvalidRequest->value, $response->get_data()['code'], $arg );
+		}
+	}
+
+	private function search( array $params ): WP_REST_Response {
+		$request = new WP_REST_Request( 'GET', '/mai-analytics/v1/admin/search' );
+
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
+		}
+
+		return $this->server->dispatch( $request );
+	}
+
+	/**
+	 * Checks the paging of a search that has 60 matches.
+	 */
+	private function assert_search_pages( array $params ): void {
+		$response = $this->search( $params );
+		$headers  = $response->get_headers();
+
+		$this->assertTrue( array_is_list( $response->get_data() ) );
+		$this->assertCount( 50, $response->get_data() );
+		$this->assertSame( '60', $headers['X-WP-Total'] );
+		$this->assertSame( '2', $headers['X-WP-TotalPages'] );
+
+		$second  = $this->search( $params + [ 'page' => 2 ] );
+		$headers = $second->get_headers();
+
+		$this->assertCount( 10, $second->get_data() );
+		$this->assertSame( '60', $headers['X-WP-Total'] );
+		$this->assertSame( '2', $headers['X-WP-TotalPages'] );
+
+		$over = $this->search( $params + [ 'per_page' => 101 ] );
+		$this->assertSame( 400, $over->get_status() );
+		$this->assertSame( ErrorCode::InvalidRequest->value, $over->get_data()['code'] );
+
+		$this->assertCount( 60, $this->search( $params + [ 'per_page' => 100 ] )->get_data() );
+	}
+
+	public function test_search_terms_pages(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		for ( $i = 1; $i <= 60; $i++ ) {
+			$term_id = self::factory()->category->create( [ 'name' => sprintf( 'Alpha %02d', $i ) ] );
+			$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+			wp_set_object_terms( $post_id, $term_id, 'category' );
+		}
+
+		$this->assert_search_pages( [ 'type' => 'term', 'taxonomy' => 'category', 'search' => 'Alpha' ] );
+	}
+
+	public function test_search_authors_pages(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		for ( $i = 1; $i <= 60; $i++ ) {
+			$user_id = self::factory()->user->create( [ 'display_name' => sprintf( 'Alpha %02d', $i ) ] );
+			$post_id = self::factory()->post->create( [ 'post_status' => 'publish', 'post_author' => $user_id ] );
+			update_post_meta( $post_id, 'mai_views', 5 );
+		}
+
+		$this->assert_search_pages( [ 'type' => 'author', 'search' => 'Alpha' ] );
+	}
+
+	public function test_short_first_page_skips_the_count(): void {
+		global $wpdb;
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		for ( $i = 1; $i <= 3; $i++ ) {
+			$user_id = self::factory()->user->create( [ 'display_name' => "Beta $i" ] );
+			$post_id = self::factory()->post->create( [ 'post_status' => 'publish', 'post_author' => $user_id ] );
+			update_post_meta( $post_id, 'mai_views', 5 );
+		}
+
+		$params = [ 'type' => 'author', 'search' => 'Beta' ];
+		$this->search( $params );
+
+		$before   = $wpdb->num_queries;
+		$response = $this->search( $params );
+
+		$this->assertSame( 1, $wpdb->num_queries - $before );
+		$this->assertSame( '3', $response->get_headers()['X-WP-Total'] );
+		$this->assertSame( '1', $response->get_headers()['X-WP-TotalPages'] );
+	}
+
+	/**
+	 * Runs a search with every query that holds `$marker` failing.
+	 */
+	private function search_with_failing( string $marker, array $params ): WP_REST_Response {
+		global $wpdb;
+
+		$suppressed = $wpdb->suppress_errors( true );
+		$break      = function ( $query ) use ( $marker, $wpdb ) {
+			if ( str_contains( $query, $marker ) ) {
+				return str_replace( $wpdb->terms, 'mai_analytics_missing_table', $query );
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $break );
+		$response = $this->search( $params );
+		remove_filter( 'query', $break );
+		$wpdb->suppress_errors( $suppressed );
+
+		return $response;
+	}
+
+	public function test_search_query_failures_answer_503(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		for ( $i = 1; $i <= 3; $i++ ) {
+			$term_id = self::factory()->category->create( [ 'name' => "Gamma $i" ] );
+			$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+			wp_set_object_terms( $post_id, $term_id, 'category' );
+		}
+
+		$params = [ 'type' => 'term', 'taxonomy' => 'category', 'search' => 'Gamma', 'per_page' => 2 ];
+
+		foreach ( [ 'COUNT(DISTINCT t.term_id)', 'ORDER BY t.name' ] as $marker ) {
+			$response = $this->search_with_failing( $marker, $params );
+
+			$this->assertSame( 503, $response->get_status(), $marker );
+			$this->assertSame( ErrorCode::DatabaseError->value, $response->get_data()['code'], $marker );
+			$this->assertNotEmpty( $response->get_data()['message'], $marker );
+			$this->assertArrayNotHasKey( 'X-WP-Total', $response->get_headers(), $marker );
+		}
+	}
+
+	public function test_search_terms_without_taxonomy_sends_zero_total(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$response = $this->search( [ 'type' => 'term', 'search' => 'News' ] );
+
+		$this->assertSame( [], $response->get_data() );
+		$this->assertSame( '0', $response->get_headers()['X-WP-Total'] );
+	}
+
+	private function top_posts_with( string $arg, int $count ): WP_REST_Response {
+		$request = new WP_REST_Request( 'GET', '/mai-analytics/v1/admin/top/posts' );
+		$request->set_param( 'taxonomy', 'category' );
+		$request->set_param( $arg, implode( ',', range( 1, $count ) ) );
+
+		return $this->server->dispatch( $request );
+	}
+
+	public function test_id_lists_take_at_most_100(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		foreach ( [ 'term_id', 'author' ] as $arg ) {
+			$this->assertSame( 200, $this->top_posts_with( $arg, 100 )->get_status(), $arg );
+
+			$response = $this->top_posts_with( $arg, 101 );
+			$this->assertSame( 400, $response->get_status(), $arg );
+			$this->assertSame( ErrorCode::InvalidRequest->value, $response->get_data()['code'], $arg );
+			$this->assertArrayHasKey( $arg, $response->get_data()['data']['params'] );
+		}
+	}
+
+	public function test_signed_out_long_id_list_gets_permission_error(): void {
+		wp_set_current_user( 0 );
+
+		$response = $this->top_posts_with( 'term_id', 101 );
+
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
 	}
 
 	public function test_top_posts_multi_term_filter(): void {

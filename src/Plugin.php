@@ -2,7 +2,7 @@
 
 namespace Mai\Analytics;
 
-use YahnisElsts\PluginUpdateChecker\v5\PucFactory;
+use YahnisElsts\PluginUpdateChecker\v6\PucFactory;
 
 class Plugin {
 
@@ -30,6 +30,7 @@ class Plugin {
 		self::apply_migrated_defaults();
 
 		new Meta();
+		add_action( 'rest_api_init', fn() => RestErrors::map( 'mai-analytics/v1', 'mai_analytics' ) );
 		new RestApi();
 		new AdminRestApi();
 		new Tracker();
@@ -51,6 +52,51 @@ class Plugin {
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			new CLI();
+		}
+	}
+
+	/**
+	 * Runs on activation: creates the table and schedules cron.
+	 *
+	 * A real activation loads the plugin after plugins_loaded has fired, so
+	 * init() never ran. This registers the 15-minute schedule itself first,
+	 * because wp_schedule_event() refuses an unknown schedule.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return void
+	 */
+	public static function activate(): void {
+		Cron::add_schedule_filter();
+
+		// create_table() has logged the database's reason. This says what it means.
+		if ( ! Database::create_table() ) {
+			if ( Database::table_exists() ) {
+				mai_analytics_logger()->error( 'Activation could not update the mai_analytics_buffer table. Views are still saved, and the update will be tried again within an hour.' );
+			} else {
+				mai_analytics_logger()->error( 'Activation could not create the mai_analytics_buffer table. Views are not saved until it exists. Run "wp mai-analytics health --fix" to try again.' );
+			}
+		}
+
+		if ( ! wp_next_scheduled( 'mai_analytics_cron_sync' ) ) {
+			wp_schedule_event( time(), 'mai_analytics_15min', 'mai_analytics_cron_sync' );
+		}
+
+		Cron::schedule_daily_prune();
+	}
+
+	/**
+	 * Runs on deactivation: clears every cron hook in Cron::HOOKS. Data stays.
+	 *
+	 * Public so a plugin that bundles this one can call it from its own deactivation hook.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return void
+	 */
+	public static function deactivate(): void {
+		foreach ( Cron::HOOKS as $hook ) {
+			wp_clear_scheduled_hook( $hook );
 		}
 	}
 

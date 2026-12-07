@@ -2,6 +2,7 @@
 
 use Mai\Analytics\Cron;
 use Mai\Analytics\Database;
+use Mai\Analytics\Plugin;
 use Mai\Analytics\Stats;
 
 class Test_Cron extends WP_UnitTestCase {
@@ -20,12 +21,74 @@ class Test_Cron extends WP_UnitTestCase {
 		parent::tearDown();
 	}
 
+	public function test_hooks_are_the_known_list(): void {
+		// Literal names, so a renamed or dropped hook can't leave events behind unnoticed.
+		$this->assertSame(
+			[
+				'mai_analytics_cron_sync',
+				'mai_analytics_provider_catchup',
+				'mai_analytics_prune_trending',
+				'mai_analytics_prune_trending_now',
+			],
+			Cron::HOOKS
+		);
+	}
+
 	public function test_custom_schedule_registered(): void {
 		new Cron();
 		$schedules = wp_get_schedules();
 
 		$this->assertArrayHasKey( 'mai_analytics_15min', $schedules );
 		$this->assertEquals( 15 * MINUTE_IN_SECONDS, $schedules['mai_analytics_15min']['interval'] );
+	}
+
+	/**
+	 * Before after_setup_theme, the label is not translated, so core does not warn
+	 * about loading the domain too early. The update checker schedules its event
+	 * on plugins_loaded, which runs this filter that early.
+	 */
+	public function test_schedule_label_untranslated_before_after_setup_theme(): void {
+		global $wp_actions;
+
+		$cron          = new Cron();
+		$translations  = 0;
+		$count         = function ( $translation ) use ( &$translations ) {
+			$translations++;
+			return $translation;
+		};
+		$saved_actions = $wp_actions;
+
+		add_filter( 'gettext_mai-analytics', $count );
+		unset( $wp_actions['after_setup_theme'] );
+
+		try {
+			$schedules = $cron->add_schedule( [] );
+		} finally {
+			$wp_actions = $saved_actions;
+		}
+
+		$this->assertSame( 'Every 15 Minutes', $schedules['mai_analytics_15min']['display'] );
+		$this->assertSame( 0, $translations );
+	}
+
+	/**
+	 * After after_setup_theme, the label goes through the plugin's text domain.
+	 */
+	public function test_schedule_label_translated_after_after_setup_theme(): void {
+		$cron         = new Cron();
+		$translations = 0;
+		$count        = function ( $translation ) use ( &$translations ) {
+			$translations++;
+			return $translation;
+		};
+
+		add_filter( 'gettext_mai-analytics', $count );
+
+		$schedules = $cron->add_schedule( [] );
+
+		$this->assertGreaterThan( 0, did_action( 'after_setup_theme' ) );
+		$this->assertSame( 'Every 15 Minutes', $schedules['mai_analytics_15min']['display'] );
+		$this->assertSame( 1, $translations );
 	}
 
 	public function test_cron_skips_recent_sync(): void {
@@ -77,6 +140,45 @@ class Test_Cron extends WP_UnitTestCase {
 		$this->assertNotFalse( $first );
 		// Second call must not stack a second event.
 		$this->assertSame( $first, wp_next_scheduled( Cron::PRUNE_HOOK ) );
+	}
+
+	private function schedule_every_hook(): void {
+		foreach ( Cron::HOOKS as $hook ) {
+			wp_schedule_single_event( time() + HOUR_IN_SECONDS, $hook );
+		}
+	}
+
+	public function test_deactivate_clears_every_hook(): void {
+		update_option( 'mai_analytics_settings', [ 'data_source' => 'self_hosted' ] );
+		$post_id = self::factory()->post->create();
+		update_post_meta( $post_id, 'mai_views', 5 );
+		$this->schedule_every_hook();
+
+		Plugin::deactivate();
+
+		foreach ( Cron::HOOKS as $hook ) {
+			$this->assertFalse( wp_next_scheduled( $hook ), $hook );
+		}
+
+		$this->assertTrue( Database::table_exists() );
+		$this->assertNotFalse( get_option( 'mai_analytics_settings' ) );
+		$this->assertSame( '5', get_post_meta( $post_id, 'mai_views', true ) );
+	}
+
+	public function test_activate_schedules_sync_and_prune(): void {
+		foreach ( Cron::HOOKS as $hook ) {
+			wp_clear_scheduled_hook( $hook );
+		}
+
+		// A real activation runs after plugins_loaded, so Plugin::init() never ran and the 15-minute schedule is unknown.
+		remove_all_filters( 'cron_schedules' );
+
+		Plugin::activate();
+
+		$this->assertNotFalse( wp_next_scheduled( 'mai_analytics_cron_sync' ) );
+		$this->assertNotFalse( wp_next_scheduled( Cron::PRUNE_HOOK ) );
+
+		wp_clear_scheduled_hook( 'mai_analytics_cron_sync' );
 	}
 
 	public function test_prune_trending_is_noop_when_disabled(): void {

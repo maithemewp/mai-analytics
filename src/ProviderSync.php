@@ -22,6 +22,27 @@ class ProviderSync {
 	public const CATCHUP_HOOK = 'mai_analytics_provider_catchup';
 
 	/**
+	 * Option that lists the objects a provider sync did not sync: those in a
+	 * batch the provider failed, and those a stopped run never reached. Each
+	 * entry is [ object_type, object_id, object_key ]. The next sync, usually
+	 * the catchup, syncs them whether or not they were viewed again, and an
+	 * entry leaves the list only once its sync succeeded. Not autoloaded.
+	 *
+	 * @since 1.4.0
+	 */
+	public const UNREACHED_OPTION = 'mai_analytics_provider_unreached';
+
+	/**
+	 * Most listed objects one sync takes. The rest stay listed for the next.
+	 * 500 is five Matomo batches of 100, or 50 bulk requests at its default
+	 * chunk of 10. The list itself is small: 10,000 entries measured 0.5 MB,
+	 * written in 14 ms and read in 3 ms.
+	 *
+	 * @since 1.4.0
+	 */
+	public const UNREACHED_PER_RUN = 500;
+
+	/**
 	 * Builds the default trending+all-time windows pair for a sync/warm pass.
 	 *
 	 * @param int    $trending_days How many days back the trending window covers.
@@ -69,12 +90,21 @@ class ProviderSync {
 	 *                    if a recent provider error is on file. Used by the
 	 *                    `wp mai-analytics sync --force` CLI flag.
 	 *
-	 * @return void
+	 * @since 1.4.0 Returns why the sync did not run, or null when it ran.
+	 *
+	 * @return ErrorCode|null ErrorCode::Busy when another sync holds the lock,
+	 *                        ErrorCode::ProviderRequestFailed when a recent
+	 *                        provider error holds it back,
+	 *                        ErrorCode::ProviderUnavailable when there is no
+	 *                        usable provider, ErrorCode::DatabaseError when a
+	 *                        buffer read failed and nothing was changed, or
+	 *                        null when it ran. A provider failure during the run
+	 *                        is recorded by the provider, see Sync::get_last_error().
 	 */
-	public static function sync( bool $force = false ): void {
+	public static function sync( bool $force = false ): ?ErrorCode {
 		// Concurrency lock.
 		if ( get_transient( 'mai_analytics_provider_syncing' ) ) {
-			return;
+			return ErrorCode::Busy;
 		}
 
 		// Circuit breaker: skip this run rather than hammer a recently-failed
@@ -88,7 +118,7 @@ class ProviderSync {
 
 		if ( $remaining > 0 ) {
 			self::schedule_catchup( time() + $remaining + 60 );
-			return;
+			return ErrorCode::ProviderRequestFailed;
 		}
 
 		set_transient( 'mai_analytics_provider_syncing', 1, 15 * MINUTE_IN_SECONDS );
@@ -101,14 +131,15 @@ class ProviderSync {
 		// would otherwise fall behind a "now-at-finish" boundary and never be
 		// processed by future syncs.
 		$started_at = time();
-		$last_sync  = (int) get_option( 'mai_analytics_provider_last_sync', 0 );
+		$stored     = get_option( 'mai_analytics_provider_last_sync', false );
+		$last_sync  = (int) $stored;
 		update_option( 'mai_analytics_provider_last_sync', $started_at, false );
 
 		$provider = self::get_provider();
 
 		if ( ! $provider || ! $provider->is_available() ) {
 			delete_transient( 'mai_analytics_provider_syncing' );
-			return;
+			return ErrorCode::ProviderUnavailable;
 		}
 
 		// Provider handles its own API auth (e.g., SiteKit binds its GA4 client to
@@ -134,17 +165,62 @@ class ProviderSync {
 			$retention_days = $trending_days;
 		}
 
+		// Objects an earlier run did not sync. A list that can't be read stops
+		// the run with nothing changed, so it is never taken as an empty one.
+		$listed = self::unreached_objects();
+
+		if ( null === $listed ) {
+			return self::stop_after_read_error( $stored, 'the list of objects an earlier run did not sync (' . self::UNREACHED_OPTION . ')', $wpdb->last_error ?: 'the stored value is not a list' );
+		}
+
+		$later = array_slice( $listed, self::UNREACHED_PER_RUN );
+
 		// Get distinct objects from buffer since last sync.
-		$objects = Database::get_distinct_objects_since( $last_sync_date );
+		$queued = Database::get_distinct_objects_since( $last_sync_date );
+
+		if ( $wpdb->last_error ) {
+			return self::stop_after_read_error( $stored, 'the queued objects from the buffer', $wpdb->last_error );
+		}
+
+		// Listed objects first, then the queued ones not already among them.
+		$objects = self::merge_objects( array_slice( $listed, 0, self::UNREACHED_PER_RUN ), (array) $queued );
 
 		if ( ! $objects ) {
 			self::finish_sync( $wpdb, $table, $retention_days, $started_at );
-			return;
+			return null;
+		}
+
+		// New app views since the last sync, read once for every object before
+		// anything is written. A failure here stops the run with nothing
+		// changed, so the next run counts them. Rows after $started_at are left
+		// for the next run, which starts its count there.
+		$app_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT object_id, object_type, object_key, COUNT(*) AS app_new
+				 FROM $table
+				 WHERE source = 'app'
+				   AND viewed_at > %s
+				   AND viewed_at <= %s
+				 GROUP BY object_id, object_type, object_key",
+				$last_sync_date,
+				gmdate( 'Y-m-d H:i:s', $started_at )
+			)
+		);
+
+		if ( $wpdb->last_error ) {
+			return self::stop_after_read_error( $stored, 'the new app views from the buffer', $wpdb->last_error );
+		}
+
+		$app_new = [];
+
+		foreach ( (array) $app_rows as $row ) {
+			$app_new[ self::object_ref( $row ) ] = (int) $row->app_new;
 		}
 
 		$batch_size = $provider->get_batch_size();
 		$batches    = array_chunk( $objects, $batch_size );
 		$processed  = 0;
+		$settled    = [];
 
 		foreach ( $batches as $batch ) {
 			// Stop if we've been running for 10 minutes.
@@ -152,7 +228,7 @@ class ProviderSync {
 				break;
 			}
 
-			self::process_batch( $provider, $batch, $wpdb, $table, $last_sync_date, $trending_days );
+			$settled += self::process_batch( $provider, $batch, $wpdb, $table, $app_new, $trending_days );
 			$processed++;
 
 			// Bail mid-run if the batch we just ran tripped the breaker. The
@@ -163,27 +239,207 @@ class ProviderSync {
 			}
 		}
 
-		// Schedule catchup if batches remain.
-		if ( $processed < count( $batches ) ) {
-			self::schedule_catchup( time() + 60 );
+		$reached   = $processed ? array_merge( ...array_slice( $batches, 0, $processed ) ) : [];
+		$unreached = $processed < count( $batches ) ? array_merge( ...array_slice( $batches, $processed ) ) : [];
+
+		// The boundary still moves to $started_at below, so add the app views
+		// of the objects this run didn't reach now. They were read above, and
+		// the next run counts only views after $started_at, so each is counted
+		// once.
+		if ( $unreached ) {
+			self::add_unreached_app_views( $unreached, $app_new );
+		}
+
+		// List every object this run did not sync, and the listed ones it left
+		// for later, so the catchup syncs them without waiting for a new view.
+		$pending = [];
+
+		foreach ( array_merge( $reached, $unreached ) as $obj ) {
+			if ( ! isset( $settled[ self::object_ref( $obj ) ] ) ) {
+				$pending[ self::object_ref( $obj ) ] = self::entry( $obj );
+			}
+		}
+
+		foreach ( self::merge_objects( $later, [] ) as $obj ) {
+			$pending[ self::object_ref( $obj ) ] ??= self::entry( $obj );
+		}
+
+		$pending = array_values( $pending );
+
+		if ( $pending !== $listed ) {
+			self::save_unreached( $pending );
+		}
+
+		// After a failed batch the breaker refuses any run until the backoff
+		// ends, so book the catchup for then, as the breaker path above does.
+		// With no fresh error that is a minute out.
+		if ( $pending ) {
+			self::schedule_catchup( time() + Sync::seconds_until_provider_error_clear() + 60 );
 		}
 
 		self::finish_sync( $wpdb, $table, $retention_days, $started_at );
+
+		return null;
+	}
+
+	/**
+	 * The objects an earlier provider sync did not sync, from UNREACHED_OPTION.
+	 *
+	 * Read straight from the options table, so a failed query is told apart
+	 * from a missing option. An entry that is not [ type, ID, key ] is dropped
+	 * and logged.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return array<int, array{0: string, 1: int, 2: string}>|null The entries,
+	 *     [] when none are listed, or null when the option could not be read or
+	 *     does not hold a list.
+	 */
+	public static function unreached_objects(): ?array {
+		global $wpdb;
+
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::UNREACHED_OPTION ) );
+
+		if ( '' !== (string) $wpdb->last_error ) {
+			return null;
+		}
+
+		if ( null === $value ) {
+			return [];
+		}
+
+		$stored = maybe_unserialize( (string) $value );
+
+		if ( ! is_array( $stored ) ) {
+			return null;
+		}
+
+		$entries = [];
+		$dropped = 0;
+
+		foreach ( $stored as $entry ) {
+			$entry = is_array( $entry ) ? array_values( $entry ) : [];
+
+			if (
+				3 !== count( $entry )
+				|| ! in_array( $entry[0], [ 'post', 'term', 'user', 'post_type' ], true )
+				|| ! is_numeric( $entry[1] ) || (int) $entry[1] < 0
+				|| ! is_string( $entry[2] )
+			) {
+				$dropped++;
+				continue;
+			}
+
+			$entries[] = [ $entry[0], (int) $entry[1], $entry[2] ];
+		}
+
+		if ( $dropped ) {
+			mai_analytics_logger()->error( sprintf( 'Dropped %d entries from the option %s that were not an object type, ID and key.', $dropped, self::UNREACHED_OPTION ) );
+		}
+
+		return $entries;
+	}
+
+	/**
+	 * Saves the list of objects a provider sync did not sync, and reads it
+	 * back. An empty list deletes the option. Tries twice, then logs.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param array<int, array{0: string, 1: int, 2: string}> $entries The entries to keep.
+	 *
+	 * @return bool True when the stored list reads back as `$entries`.
+	 */
+	private static function save_unreached( array $entries ): bool {
+		global $wpdb;
+
+		$error = '';
+
+		for ( $try = 1; $try <= 2; $try++ ) {
+			// update_option() compares with its cached copy, which a failed
+			// write may have left stale.
+			wp_cache_delete( self::UNREACHED_OPTION, 'options' );
+
+			if ( $entries ) {
+				update_option( self::UNREACHED_OPTION, $entries, false );
+			} else {
+				delete_option( self::UNREACHED_OPTION );
+			}
+
+			$error = (string) $wpdb->last_error;
+
+			if ( self::unreached_objects() === $entries ) {
+				return true;
+			}
+		}
+
+		mai_analytics_logger()->error( sprintf( 'Could not save the list of %d objects the provider sync did not sync (%s): %s. They sync again only when they are viewed again.', count( $entries ), self::UNREACHED_OPTION, $error ?: 'it did not read back as written' ) );
+
+		return false;
+	}
+
+	/**
+	 * Merges listed entries and buffer objects into one list of buffer-style
+	 * objects, listed ones first, each object once.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param array<int, array{0: string, 1: int, 2: string}> $entries Listed entries.
+	 * @param array<int, object>                              $queued  Buffer objects with object_id, object_type and object_key.
+	 *
+	 * @return array<int, object>
+	 */
+	private static function merge_objects( array $entries, array $queued ): array {
+		$objects = [];
+
+		foreach ( $entries as [ $type, $id, $key ] ) {
+			$obj              = new \stdClass();
+			$obj->object_id   = $id;
+			$obj->object_type = $type;
+			$obj->object_key  = $key;
+
+			$objects[ self::object_ref( $obj ) ] = $obj;
+		}
+
+		foreach ( $queued as $obj ) {
+			$objects[ self::object_ref( $obj ) ] ??= $obj;
+		}
+
+		return array_values( $objects );
+	}
+
+	/**
+	 * A buffer object as a list entry.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param object $obj A row with object_id, object_type and object_key.
+	 *
+	 * @return array{0: string, 1: int, 2: string}
+	 */
+	private static function entry( object $obj ): array {
+		return [ (string) $obj->object_type, (int) $obj->object_id, (string) $obj->object_key ];
 	}
 
 	/**
 	 * Processes a single batch of objects: fetches provider views and merges with app buffer.
 	 *
-	 * @param WebViewProvider $provider        The active provider instance.
-	 * @param array           $batch           Array of buffer objects with object_id, object_type, object_key.
-	 * @param \wpdb           $wpdb            The WordPress database instance.
-	 * @param string          $table           The buffer table name.
-	 * @param string          $last_sync_date  MySQL datetime of the last sync.
-	 * @param int             $trending_days   Number of days for the trending window.
+	 * @since 1.4.0 Takes the new app views, read once by sync(), instead of the
+	 *              last sync date, and answers which objects it settled.
 	 *
-	 * @return void
+	 * @param WebViewProvider    $provider      The active provider instance.
+	 * @param array              $batch         Array of buffer objects with object_id, object_type, object_key.
+	 * @param \wpdb              $wpdb          The WordPress database instance.
+	 * @param string             $table         The buffer table name.
+	 * @param array<string, int> $app_new       New app views since the last sync, keyed by object_ref().
+	 * @param int                $trending_days Number of days for the trending window.
+	 *
+	 * @return array<string, true> The objects settled, keyed by object_ref(): those
+	 *                             synced (the same test that stamps them synced),
+	 *                             and those with no path left to sync.
 	 */
-	private static function process_batch( WebViewProvider $provider, array $batch, \wpdb $wpdb, string $table, string $last_sync_date, int $trending_days ): void {
+	private static function process_batch( WebViewProvider $provider, array $batch, \wpdb $wpdb, string $table, array $app_new, int $trending_days ): array {
+		$settled  = [];
 		$path_map = [];
 
 		foreach ( $batch as $obj ) {
@@ -197,10 +453,13 @@ class ProviderSync {
 				// signal is still consumed. Logged so a systemic cause (e.g. a bad
 				// object_type entering the buffer) is discoverable.
 				mai_analytics_logger()->error( sprintf(
-					'ProviderSync::process_batch() could not resolve a path for object_type=%s object_id=%d — skipping provider fetch for this object.',
+					'ProviderSync::process_batch() could not resolve a path for object_type=%s object_id=%d. Skipping the provider fetch for this object.',
 					$obj->object_type,
 					(int) $obj->object_id
 				) );
+
+				// Nothing is left to sync, so it never stays listed.
+				$settled[ self::object_ref( $obj ) ] = true;
 
 				continue;
 			}
@@ -209,7 +468,7 @@ class ProviderSync {
 		}
 
 		if ( ! $path_map ) {
-			return;
+			return $settled;
 		}
 
 		$paths   = array_keys( $path_map );
@@ -262,25 +521,11 @@ class ProviderSync {
 			$web_total    = ( ! $provider_failed && $path ) ? (int) ( $web_views[ $path ][ self::WINDOW_ALL_TIME ] ?? 0 ) : null;
 			$web_trending = ( ! $provider_failed && $path ) ? (int) ( $web_views[ $path ][ self::WINDOW_TRENDING ] ?? 0 ) : null;
 
-			// App views: count new buffer rows since last sync.
-			$app_new = (int) $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT COUNT(*)
-					 FROM $table
-					 WHERE object_id = %d
-					   AND object_type = %s
-					   AND object_key = %s
-					   AND source = 'app'
-					   AND viewed_at > %s",
-					$id,
-					$type,
-					$key,
-					$last_sync_date
-				)
-			);
+			// App views since the last sync. An object missing from the map had none.
+			$object_app_new = $app_new[ self::object_ref( $obj ) ] ?? 0;
 
 			// App trending: count buffer rows in trending window.
-			$app_trending = (int) $wpdb->get_var(
+			$app_trending = $wpdb->get_var(
 				$wpdb->prepare(
 					"SELECT COUNT(*)
 					 FROM $table
@@ -296,35 +541,46 @@ class ProviderSync {
 				)
 			);
 
+			// A failed count is not zero. Leave this object's trending as it is,
+			// as for a provider failure, and say so.
+			if ( $wpdb->last_error ) {
+				mai_analytics_logger()->error( sprintf( 'Provider sync could not count app views in the trending window for object_type=%s object_id=%d: %s. Its trending was left as it was.', $type, $id, $wpdb->last_error ) );
+				$app_trending = null;
+			} else {
+				$app_trending = (int) $app_trending;
+			}
+
 			if ( 'post_type' === $type ) {
 				// Post type archives use options.
 				if ( null !== $web_total ) {
 					$pt_views_web[ $key ] = $web_total;
 				}
-				$pt_views_app[ $key ] = ( $pt_views_app[ $key ] ?? 0 ) + $app_new;
+				$pt_views_app[ $key ] = ( $pt_views_app[ $key ] ?? 0 ) + $object_app_new;
 				$pt_views[ $key ]     = ( $pt_views_web[ $key ] ?? 0 ) + ( $pt_views_app[ $key ] ?? 0 );
 				$pt_options_dirty     = true;
 
 				// Guarded like $pt_views_web above. Coalescing a failed read to 0
 				// would persist a zeroed archive rather than a stale one, and on a
 				// site with no app traffic that wipes the count outright.
-				if ( null !== $web_trending ) {
+				if ( null !== $web_trending && null !== $app_trending ) {
 					$pt_trending[ $key ] = $web_trending + $app_trending;
 				}
 
 				// Only mark synced when the provider returned data. On failure
 				// we preserve existing meta but must NOT update the timestamp,
 				// otherwise the next warm's skip-recent filter would silently
-				// hide objects whose values are actually stale.
-				if ( null !== $web_total ) {
+				// hide objects whose values are actually stale. A failed app
+				// trending count leaves trending stale too.
+				if ( null !== $web_total && null !== $app_trending ) {
 					$pt_synced[ $key ] = $now;
+					$settled[ self::object_ref( $obj ) ] = true;
 				}
 			} else {
 				// Posts, terms, users use meta.
 				if ( null !== $web_total ) {
 					Stats::set_web( $id, $type, $web_total );
 				}
-				Stats::add_app( $id, $type, $app_new );
+				Stats::add_app( $id, $type, $object_app_new );
 
 				// Only rewrite trending when the provider succeeded. The stored
 				// value already contains the app count written by the last good
@@ -336,7 +592,7 @@ class ProviderSync {
 				//
 				// Route through the store so 0 deletes the row instead of
 				// bloating the meta_value+0 sort.
-				if ( null !== $web_trending ) {
+				if ( null !== $web_trending && null !== $app_trending ) {
 					Stats::set_trending( $id, $type, $web_trending + $app_trending );
 				}
 
@@ -346,26 +602,32 @@ class ProviderSync {
 				Stats::recompute_total( $id, $type );
 
 				// See pt_synced comment above — only mark synced on real success.
-				if ( null !== $web_total ) {
+				if ( null !== $web_total && null !== $app_trending ) {
 					Stats::mark_synced( $id, $type, $now );
+					$settled[ self::object_ref( $obj ) ] = true;
 				}
+			}
+
+			// An object with no path left is settled too.
+			if ( ! $path ) {
+				$settled[ self::object_ref( $obj ) ] = true;
 			}
 
 			// Delete processed web buffer rows for this object. Intentional even
 			// when $path is null (path unresolved) or the provider call failed:
 			// the buffer's only job is to flag "this object needs a sync," and
 			// that job is done once we've attempted it, regardless of whether
-			// the provider had data. A future page view re-queues the object via
-			// a fresh buffer row, and the provider is queried for the object's
-			// full all-time count (not a delta), so nothing is permanently lost
-			// as long as the object is visited again.
+			// the provider had data. An object the provider failed for is listed
+			// in UNREACHED_OPTION by sync(), so the next sync fetches it again.
+			// The provider is queried for the full all-time count, not a delta.
 			//
 			// This loop — and therefore this delete — only runs when at least
 			// one object in the batch resolved a path. When EVERY object in
 			// the batch is unresolvable, `$path_map` stays empty and the early
-			// `return;` above fires first, so an all-unresolvable batch's rows
-			// are never reached here; they persist and retry on the next sync
-			// (each still logged via the error() call in the loop above).
+			// return above fires first, so an all-unresolvable batch's rows are
+			// never reached here. They stay behind the boundary until
+			// finish_sync() prunes them at retention (each still logged via the
+			// error() call in the loop above).
 			$wpdb->query(
 				$wpdb->prepare(
 					"DELETE FROM $table
@@ -387,6 +649,8 @@ class ProviderSync {
 			update_option( 'mai_analytics_post_type_trending', $pt_trending, false );
 			update_option( 'mai_analytics_post_type_views_synced_at', $pt_synced, false );
 		}
+
+		return $settled;
 	}
 
 	/**
@@ -406,21 +670,114 @@ class ProviderSync {
 	}
 
 	/**
-	 * Prunes old app buffer rows, updates last sync time, and releases the concurrency lock.
+	 * Stops a sync whose buffer read failed, before anything was written.
+	 *
+	 * Puts the last sync time back, so the next run counts the same rows, and
+	 * logs why. The lock is kept for five minutes rather than released, so the
+	 * fallbacks, which now see a stale sync, wait instead of retrying a failing
+	 * sync on every request. Self-hosted Sync::sync() does the same.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param mixed  $stored The last sync time as stored before this run, or false.
+	 * @param string $what   What could not be read, for the log.
+	 * @param string $error  The database error.
+	 *
+	 * @return ErrorCode ErrorCode::DatabaseError, for sync() to return.
+	 */
+	private static function stop_after_read_error( mixed $stored, string $what, string $error ): ErrorCode {
+		mai_analytics_logger()->error( sprintf( 'Provider sync could not read %s: %s. Nothing was changed, and they will be counted on the next run.', $what, $error ) );
+
+		if ( false === $stored ) {
+			delete_option( 'mai_analytics_provider_last_sync' );
+		} else {
+			update_option( 'mai_analytics_provider_last_sync', $stored, false );
+		}
+
+		set_transient( 'mai_analytics_provider_syncing', 1, 5 * MINUTE_IN_SECONDS );
+
+		return ErrorCode::DatabaseError;
+	}
+
+	/**
+	 * Adds the new app views of objects a stopped run didn't reach.
+	 *
+	 * Only the app counts: their web counts come from the provider as all-time
+	 * totals, so the next sync of each object catches those up.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param array              $objects Buffer objects with object_id, object_type and object_key.
+	 * @param array<string, int> $app_new New app views since the last sync, keyed by object_ref().
+	 *
+	 * @return void
+	 */
+	private static function add_unreached_app_views( array $objects, array $app_new ): void {
+		$pt_views     = get_option( 'mai_analytics_post_type_views', [] );
+		$pt_views_web = get_option( 'mai_analytics_post_type_views_web', [] );
+		$pt_views_app = get_option( 'mai_analytics_post_type_views_app', [] );
+		$pt_dirty     = false;
+
+		foreach ( $objects as $obj ) {
+			$count = $app_new[ self::object_ref( $obj ) ] ?? 0;
+
+			if ( ! $count ) {
+				continue;
+			}
+
+			$id   = (int) $obj->object_id;
+			$type = $obj->object_type;
+			$key  = $obj->object_key;
+
+			if ( 'post_type' === $type ) {
+				$pt_views_app[ $key ] = ( $pt_views_app[ $key ] ?? 0 ) + $count;
+				$pt_views[ $key ]     = ( $pt_views_web[ $key ] ?? 0 ) + $pt_views_app[ $key ];
+				$pt_dirty             = true;
+			} else {
+				Stats::add_app( $id, $type, $count );
+				Stats::recompute_total( $id, $type );
+			}
+		}
+
+		if ( $pt_dirty ) {
+			update_option( 'mai_analytics_post_type_views', $pt_views, false );
+			update_option( 'mai_analytics_post_type_views_app', $pt_views_app, false );
+		}
+	}
+
+	/**
+	 * The key for one buffer object, so rows from different queries can be matched.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param object $row A row with object_id, object_type and object_key.
+	 *
+	 * @return string
+	 */
+	private static function object_ref( object $row ): string {
+		return $row->object_type . ':' . (int) $row->object_id . ':' . $row->object_key;
+	}
+
+	/**
+	 * Prunes buffer rows past retention, updates last sync time, and releases the concurrency lock.
+	 *
+	 * @since 1.4.0 Prunes web rows too. A web row an earlier run didn't reach
+	 *              was otherwise never deleted.
 	 *
 	 * @param \wpdb  $wpdb           The WordPress database instance.
 	 * @param string $table          The buffer table name.
-	 * @param int    $retention_days Number of days to retain app buffer rows.
+	 * @param int    $retention_days Number of days to retain buffer rows.
 	 * @param int    $started_at     Unix timestamp captured at sync start, written
 	 *                               here as the boundary the next sync will use.
 	 *
 	 * @return void
 	 */
 	private static function finish_sync( \wpdb $wpdb, string $table, int $retention_days, int $started_at ): void {
-		// Prune old app buffer rows beyond retention.
+		// Prune rows past retention, app and web alike. A synced web row is
+		// deleted at once, so a web row this old is one no run reached.
 		$wpdb->query(
 			$wpdb->prepare(
-				"DELETE FROM $table WHERE source = 'app' AND viewed_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)",
+				"DELETE FROM $table WHERE viewed_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)",
 				$retention_days
 			)
 		);
@@ -664,7 +1021,7 @@ class ProviderSync {
 				// this warm pass (not counted in $iterated/$updated) rather than
 				// losing a queued signal. Logged so a systemic cause is discoverable.
 				mai_analytics_logger()->error( sprintf(
-					'ProviderSync::process_warm_batch() could not resolve a path for object_type=%s object_id=%d — skipping this object.',
+					'ProviderSync::process_warm_batch() could not resolve a path for object_type=%s object_id=%d. Skipping this object.',
 					$obj->object_type,
 					(int) $obj->object_id
 				) );
@@ -694,7 +1051,7 @@ class ProviderSync {
 				$web_total    = $provider_failed ? null : (int) ( $web_views[ $path ][ self::WINDOW_ALL_TIME ] ?? 0 );
 				$web_trending = $provider_failed ? null : (int) ( $web_views[ $path ][ self::WINDOW_TRENDING ] ?? 0 );
 
-				$app_trending = (int) $wpdb->get_var(
+				$app_trending = $wpdb->get_var(
 					$wpdb->prepare(
 						"SELECT COUNT(*)
 						 FROM $table
@@ -710,6 +1067,14 @@ class ProviderSync {
 					)
 				);
 
+				// A failed count is not zero. Mirrors process_batch().
+				if ( $wpdb->last_error ) {
+					mai_analytics_logger()->error( sprintf( 'Warm could not count app views in the trending window for object_type=%s object_id=%d: %s. Its trending was left as it was.', $type, $id, $wpdb->last_error ) );
+					$app_trending = null;
+				} else {
+					$app_trending = (int) $app_trending;
+				}
+
 				if ( 'post_type' === $type ) {
 					if ( null !== $web_total ) {
 						$state['pt_views_web'][ $key ] = $web_total;
@@ -719,15 +1084,16 @@ class ProviderSync {
 					$state['pt_dirty']            = true;
 
 					// Guarded like $pt_views_web above. Mirrors process_batch().
-					if ( null !== $web_trending ) {
+					if ( null !== $web_trending && null !== $app_trending ) {
 						$state['pt_trending'][ $key ] = $web_trending + $app_trending;
 					}
 
 					// Only mark synced when the provider returned data. On
 					// failure we preserve existing meta but must NOT advance
 					// the timestamp, otherwise the next warm's skip-recent
-					// filter would hide objects whose values are stale.
-					if ( null !== $web_total ) {
+					// filter would hide objects whose values are stale. A failed
+					// app trending count leaves trending stale too.
+					if ( null !== $web_total && null !== $app_trending ) {
 						$state['pt_synced'][ $key ] = $now;
 					}
 				} else {
@@ -741,7 +1107,7 @@ class ProviderSync {
 					//
 					// Route through the store so 0 deletes the row instead of
 					// bloating the meta_value+0 sort.
-					if ( null !== $web_trending ) {
+					if ( null !== $web_trending && null !== $app_trending ) {
 						Stats::set_trending( $id, $type, $web_trending + $app_trending );
 					}
 
@@ -750,7 +1116,7 @@ class ProviderSync {
 					Stats::recompute_total( $id, $type );
 
 					// See pt_synced comment above — only mark synced on real success.
-					if ( null !== $web_total ) {
+					if ( null !== $web_total && null !== $app_trending ) {
 						Stats::mark_synced( $id, $type, $now );
 					}
 				}
@@ -762,8 +1128,9 @@ class ProviderSync {
 				// call fails ($web_total === null), we preserve existing
 				// meta — the right correctness behavior — but reporting it
 				// as "updated" misled the admin status text into showing
-				// honest progress where there was none.
-				if ( null !== $web_total ) {
+				// honest progress where there was none. The same goes for a
+				// failed app trending count.
+				if ( null !== $web_total && null !== $app_trending ) {
 					$updated++;
 				}
 			}

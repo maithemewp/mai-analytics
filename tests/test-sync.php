@@ -27,6 +27,65 @@ class Test_Sync extends WP_UnitTestCase {
 		$this->assertEquals( 3, (int) get_post_meta( $post_id, 'mai_views', true ) );
 	}
 
+	/**
+	 * The three reads made before anything is written.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function failing_reads(): array {
+		return [
+			'new views'      => [ 'COUNT(*) as cnt' ],
+			'trending'       => [ 'trending_count' ],
+			'older than the window' => [ 'viewed_at <= DATE_SUB' ],
+		];
+	}
+
+	/**
+	 * @dataProvider failing_reads
+	 */
+	public function test_failed_read_changes_nothing_and_counts_next_run( string $marker ): void {
+		global $wpdb;
+
+		$post_id  = self::factory()->post->create();
+		$previous = time() - HOUR_IN_SECONDS;
+
+		update_option( 'mai_analytics_synced', $previous, false );
+		update_post_meta( $post_id, 'mai_trending', 7 );
+		update_option( 'mai_analytics_post_type_trending', [ 'post' => 4 ], false );
+		Database::insert_view( $post_id, 'post' );
+		Database::insert_view( $post_id, 'post' );
+
+		$table      = Database::get_table_name();
+		$suppressed = $wpdb->suppress_errors( true );
+		$break      = function ( $query ) use ( $table, $marker ) {
+			if ( str_contains( $query, $marker ) ) {
+				return str_replace( $table, 'mai_analytics_missing_table', $query );
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $break );
+		Sync::sync();
+		remove_filter( 'query', $break );
+		$wpdb->suppress_errors( $suppressed );
+
+		$this->assertSame( $previous, (int) get_option( 'mai_analytics_synced' ) );
+		$this->assertSame( '', get_post_meta( $post_id, 'mai_views', true ) );
+		$this->assertSame( '7', get_post_meta( $post_id, 'mai_trending', true ) );
+		$this->assertSame( [ 'post' => 4 ], get_option( 'mai_analytics_post_type_trending' ) );
+
+		// The lock stays until it expires, so a retry right away does nothing.
+		Sync::sync();
+		$this->assertSame( '', get_post_meta( $post_id, 'mai_views', true ) );
+
+		delete_transient( 'mai_analytics_syncing' );
+		Sync::sync();
+
+		$this->assertSame( 2, (int) get_post_meta( $post_id, 'mai_views_web', true ) );
+		$this->assertSame( 2, (int) get_post_meta( $post_id, 'mai_trending', true ) );
+	}
+
 	public function test_sync_increments_existing_views(): void {
 		$post_id = self::factory()->post->create();
 
@@ -219,5 +278,147 @@ class Test_Sync extends WP_UnitTestCase {
 		\Mai\Analytics\Sync::sync();
 
 		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_trending' ) );
+	}
+
+	/**
+	 * An object of each type, with its meta type.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function meta_types(): array {
+		return [
+			'post' => [ 'post' ],
+			'term' => [ 'term' ],
+			'user' => [ 'user' ],
+		];
+	}
+
+	/**
+	 * Makes an object of the given meta type.
+	 *
+	 * @param string $type 'post', 'term' or 'user'.
+	 *
+	 * @return int The object ID.
+	 */
+	private function make_object( string $type ): int {
+		return match ( $type ) {
+			'post' => self::factory()->post->create(),
+			'term' => self::factory()->term->create( [ 'taxonomy' => 'category' ] ),
+			'user' => self::factory()->user->create(),
+		};
+	}
+
+	/**
+	 * @dataProvider meta_types
+	 */
+	public function test_increment_adds_to_the_stored_value_even_when_the_cache_is_empty( string $type ): void {
+		$id = $this->make_object( $type );
+		add_metadata( $type, $id, 'mai_views_web', 10, true );
+
+		// What core caches for an object when its meta read failed
+		// (wp-includes/meta.php, update_meta_cache()).
+		wp_cache_set( $id, [], $type . '_meta' );
+
+		Sync::update_meta( $id, $type, 'mai_views_web', 'increment', 5 );
+
+		$this->assertSame( '15', get_metadata( $type, $id, 'mai_views_web', true ) );
+		$this->assertCount( 1, get_metadata( $type, $id, 'mai_views_web' ) );
+	}
+
+	/**
+	 * @dataProvider meta_types
+	 */
+	public function test_increment_fires_the_updated_meta_action( string $type ): void {
+		$id      = $this->make_object( $type );
+		$meta_id = add_metadata( $type, $id, 'mai_views_web', 10, true );
+		$calls   = [];
+		$watch   = function ( $mid, $oid, $key, $value ) use ( &$calls ) {
+			$calls[] = [ (int) $mid, (int) $oid, $key, (string) $value ];
+		};
+
+		add_action( "updated_{$type}_meta", $watch, 10, 4 );
+		Sync::update_meta( $id, $type, 'mai_views_web', 'increment', 5 );
+		remove_action( "updated_{$type}_meta", $watch, 10 );
+
+		$this->assertSame( [ [ $meta_id, $id, 'mai_views_web', '15' ] ], $calls );
+	}
+
+	/**
+	 * @dataProvider meta_types
+	 */
+	public function test_increment_adds_the_row_when_there_is_none( string $type ): void {
+		$id = $this->make_object( $type );
+
+		Sync::update_meta( $id, $type, 'mai_views_app', 'increment', 4 );
+
+		$this->assertSame( '4', get_metadata( $type, $id, 'mai_views_app', true ) );
+		$this->assertCount( 1, get_metadata( $type, $id, 'mai_views_app' ) );
+	}
+
+	public function test_failed_increment_keeps_the_stored_value(): void {
+		global $wpdb;
+
+		$post_id = self::factory()->post->create();
+		update_post_meta( $post_id, 'mai_views_web', 10 );
+
+		$suppressed = $wpdb->suppress_errors( true );
+		$break      = function ( $query ) use ( $wpdb ) {
+			if ( str_starts_with( $query, "UPDATE {$wpdb->postmeta} SET meta_value = IF(" ) ) {
+				return str_replace( $wpdb->postmeta, 'mai_analytics_missing_table', $query );
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $break );
+		Sync::update_meta( $post_id, 'post', 'mai_views_web', 'increment', 5 );
+		remove_filter( 'query', $break );
+		$wpdb->suppress_errors( $suppressed );
+
+		wp_cache_delete( $post_id, 'post_meta' );
+
+		$this->assertSame( '10', get_post_meta( $post_id, 'mai_views_web', true ) );
+		$this->assertCount( 1, get_post_meta( $post_id, 'mai_views_web' ) );
+	}
+
+	public function test_recompute_total_keeps_the_total_when_its_read_fails(): void {
+		global $wpdb;
+
+		$post_id = self::factory()->post->create();
+		update_post_meta( $post_id, 'mai_views_web', 100 );
+		update_post_meta( $post_id, 'mai_views', 100 );
+
+		$suppressed = $wpdb->suppress_errors( true );
+		$break      = function ( $query ) use ( $wpdb ) {
+			if ( str_starts_with( $query, "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta}" ) ) {
+				return str_replace( $wpdb->postmeta, 'mai_analytics_missing_table', $query );
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $break );
+		\Mai\Analytics\Stats::recompute_total( $post_id, 'post' );
+		remove_filter( 'query', $break );
+		$wpdb->suppress_errors( $suppressed );
+
+		// The failed read left nothing cached, so the next read sees the database.
+		$this->assertSame( '100', get_post_meta( $post_id, 'mai_views', true ) );
+	}
+
+	public function test_sync_keeps_lifetime_views_when_the_meta_cache_is_empty(): void {
+		$post_id = self::factory()->post->create();
+		update_post_meta( $post_id, 'mai_views_web', 100 );
+		update_post_meta( $post_id, 'mai_views', 100 );
+
+		for ( $i = 0; $i < 3; $i++ ) { Database::insert_view( $post_id, 'post' ); }
+
+		// What core caches for an object when its meta read failed.
+		wp_cache_set( $post_id, [], 'post_meta' );
+
+		Sync::sync();
+
+		$this->assertSame( '103', get_post_meta( $post_id, 'mai_views_web', true ) );
+		$this->assertSame( '103', get_post_meta( $post_id, 'mai_views', true ) );
 	}
 }

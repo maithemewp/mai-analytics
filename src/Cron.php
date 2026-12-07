@@ -22,7 +22,42 @@ class Cron {
 	public const PRUNE_NOW_HOOK = 'mai_analytics_prune_trending_now';
 
 	/**
-	 * Registers cron schedule, sync action, catchup action, and self-healing admin check.
+	 * Every cron hook the plugin schedules. Deactivation clears all of them.
+	 * uninstall.php writes the same names out, because it runs without the
+	 * plugin's autoloader. The bundled update checker clears its own hook, so
+	 * it isn't listed here.
+	 *
+	 * @since 1.4.0
+	 */
+	public const HOOKS = [
+		'mai_analytics_cron_sync',
+		ProviderSync::CATCHUP_HOOK,
+		self::PRUNE_HOOK,
+		self::PRUNE_NOW_HOOK,
+	];
+
+	/**
+	 * Registers the 15-minute schedule without the rest of the constructor's hooks.
+	 *
+	 * Activation needs it because a real activation loads the plugin after
+	 * plugins_loaded has fired, so Plugin::init() never ran, and
+	 * wp_schedule_event() refuses an unknown schedule.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return void
+	 */
+	public static function add_schedule_filter(): void {
+		// add_schedule() reads nothing from the instance, so skip the constructor
+		// and its sync, prune and admin_init hooks.
+		$cron = ( new \ReflectionClass( self::class ) )->newInstanceWithoutConstructor();
+
+		add_filter( 'cron_schedules', [ $cron, 'add_schedule' ] );
+	}
+
+	/**
+	 * Registers the cron schedule, the sync, catchup and prune actions, and the
+	 * self-healing admin check.
 	 */
 	public function __construct() {
 		add_filter( 'cron_schedules', [ $this, 'add_schedule' ] );
@@ -130,6 +165,11 @@ class Cron {
 	/**
 	 * Adds a custom 15-minute cron schedule.
 	 *
+	 * The label is translated only once after_setup_theme has run. Every
+	 * wp_schedule_event() call runs this filter, and the update checker makes one
+	 * on plugins_loaded the first time it loads. Translating that early makes
+	 * core warn that the domain loaded too early (_load_textdomain_just_in_time).
+	 *
 	 * @param array $schedules The existing WordPress cron schedules.
 	 *
 	 * @return array The modified schedules with the 15-minute interval added.
@@ -137,7 +177,7 @@ class Cron {
 	public function add_schedule( array $schedules ): array {
 		$schedules['mai_analytics_15min'] = [
 			'interval' => 15 * MINUTE_IN_SECONDS,
-			'display'  => __( 'Every 15 Minutes', 'mai-analytics' ),
+			'display'  => did_action( 'after_setup_theme' ) ? __( 'Every 15 Minutes', 'mai-analytics' ) : 'Every 15 Minutes',
 		];
 
 		return $schedules;
@@ -162,6 +202,24 @@ class Cron {
 		} else {
 			ProviderSync::sync();
 		}
+	}
+
+	/**
+	 * Continues a provider sync that stopped early, from the catchup event
+	 * ProviderSync::sync() schedules after a breaker bail or when batches remain.
+	 *
+	 * Does nothing in self-hosted or disabled mode, where no catchup is scheduled.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return void
+	 */
+	public function maybe_provider_sync(): void {
+		if ( in_array( Settings::get( 'data_source' ), [ 'self_hosted', 'disabled' ], true ) ) {
+			return;
+		}
+
+		ProviderSync::sync();
 	}
 
 	/**

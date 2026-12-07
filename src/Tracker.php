@@ -73,7 +73,7 @@ class Tracker {
 	 * @return string|false The beacon REST URL, or false if the page is not trackable.
 	 */
 	private function get_beacon_url(): string|false {
-		// Singular posts/pages (any public post type, including static front page).
+		// Singular posts and pages of any publicly viewable post type, including a static front page.
 		if ( is_singular() ) {
 			$post = get_post();
 
@@ -81,7 +81,9 @@ class Tracker {
 				return false;
 			}
 
-			if ( ! in_array( $post->post_type, get_post_types( [ 'public' => true ] ), true ) ) {
+			// Core's rule for what a signed-out visitor may see. Attachment pages
+			// were never counted, and stay uncounted.
+			if ( 'attachment' === $post->post_type || ! is_post_publicly_viewable( $post ) ) {
 				return false;
 			}
 
@@ -97,7 +99,7 @@ class Tracker {
 		if ( is_post_type_archive() ) {
 			$post_type_obj = get_queried_object();
 
-			if ( $post_type_obj && isset( $post_type_obj->name ) && $post_type_obj->public ) {
+			if ( $post_type_obj && isset( $post_type_obj->name ) && is_post_type_viewable( $post_type_obj ) ) {
 				return rest_url( 'mai-analytics/v1/view/post_type/' . $post_type_obj->name );
 			}
 
@@ -112,9 +114,7 @@ class Tracker {
 				return false;
 			}
 
-			$taxonomy = get_taxonomy( $term->taxonomy );
-
-			if ( ! $taxonomy || ! $taxonomy->public ) {
+			if ( ! is_taxonomy_viewable( $term->taxonomy ) ) {
 				return false;
 			}
 

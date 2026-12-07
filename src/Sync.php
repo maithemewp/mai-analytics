@@ -10,12 +10,16 @@ class Sync {
 	 * Views are split by source (web/app) into separate meta keys, with a computed total.
 	 * Trending is a single merged key from all sources.
 	 *
-	 * @return void
+	 * @since 1.4.0 Returns why the sync did not run, or null when it ran.
+	 *
+	 * @return ErrorCode|null ErrorCode::Busy when another sync holds the lock,
+	 *                        ErrorCode::DatabaseError when a buffer read failed
+	 *                        and nothing was changed, or null when it ran.
 	 */
-	public static function sync(): void {
+	public static function sync(): ?ErrorCode {
 		// Prevent concurrent syncs from double-counting.
 		if ( get_transient( 'mai_analytics_syncing' ) ) {
-			return;
+			return ErrorCode::Busy;
 		}
 
 		set_transient( 'mai_analytics_syncing', 1, 5 * MINUTE_IN_SECONDS );
@@ -27,7 +31,8 @@ class Sync {
 		// finish closes the race window where buffer rows inserted during sync
 		// would otherwise fall behind a "now-at-finish" boundary and be missed.
 		$started_at = time();
-		$last_sync  = (int) get_option( 'mai_analytics_synced', 0 );
+		$stored     = get_option( 'mai_analytics_synced', false );
+		$last_sync  = (int) $stored;
 		update_option( 'mai_analytics_synced', $started_at, false );
 
 		global $wpdb;
@@ -42,7 +47,8 @@ class Sync {
 			$retention_days = $trending_days;
 		}
 
-		// 1. Increment lifetime views by source for new views since last sync.
+		// Every read comes before any write, so a failed read changes nothing.
+		// New views since the last sync, by source.
 		$new_views = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT object_id, object_type, object_key, source, COUNT(*) as cnt
@@ -53,6 +59,43 @@ class Sync {
 			)
 		);
 
+		if ( $wpdb->last_error ) {
+			return self::stop_after_read_error( $stored, 'new views', $wpdb->last_error );
+		}
+
+		// The trending window (all sources merged).
+		$trending = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT object_id, object_type, object_key, COUNT(*) as trending_count
+				 FROM $table
+				 WHERE viewed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)
+				 GROUP BY object_id, object_type, object_key",
+				$trending_days
+			)
+		);
+
+		if ( $wpdb->last_error ) {
+			return self::stop_after_read_error( $stored, 'the trending window', $wpdb->last_error );
+		}
+
+		// Objects with views older than the window, whose trending may need clearing.
+		$all_in_buffer = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT DISTINCT object_id, object_type
+				 FROM $table
+				 WHERE object_type != 'post_type'
+				 AND viewed_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)
+				 AND viewed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)",
+				$trending_days,
+				$retention_days
+			)
+		);
+
+		if ( $wpdb->last_error ) {
+			return self::stop_after_read_error( $stored, 'the views older than the trending window', $wpdb->last_error );
+		}
+
+		// 1. Increment lifetime views by source for new views since last sync.
 		if ( $new_views ) {
 			$pt_views     = get_option( 'mai_analytics_post_type_views', [] );
 			$pt_views_web = get_option( 'mai_analytics_post_type_views_web', [] );
@@ -91,17 +134,7 @@ class Sync {
 			update_option( 'mai_analytics_post_type_views_app', $pt_views_app, false );
 		}
 
-		// 2. Recalculate trending: query the trending window (all sources merged).
-		$trending = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT object_id, object_type, object_key, COUNT(*) as trending_count
-				 FROM $table
-				 WHERE viewed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)
-				 GROUP BY object_id, object_type, object_key",
-				$trending_days
-			)
-		);
-
+		// 2. Recalculate trending from the window read above.
 		$has_trending = [];
 		$pt_trending  = [];
 
@@ -129,18 +162,6 @@ class Sync {
 		update_option( 'mai_analytics_post_type_trending', $pt_trending, false );
 
 		// Zero out trending for non-archive objects that fell out of the trending window.
-		$all_in_buffer = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT DISTINCT object_id, object_type
-				 FROM $table
-				 WHERE object_type != 'post_type'
-				 AND viewed_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)
-				 AND viewed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)",
-				$trending_days,
-				$retention_days
-			)
-		);
-
 		if ( $all_in_buffer ) {
 			foreach ( $all_in_buffer as $row ) {
 				if ( ! isset( $has_trending[ $row->object_type . ':' . $row->object_id ] ) ) {
@@ -164,6 +185,36 @@ class Sync {
 		// "after boundary" side of the next sync's query.
 		update_option( 'mai_analytics_synced', $started_at, false );
 		delete_transient( 'mai_analytics_syncing' );
+
+		return null;
+	}
+
+	/**
+	 * Stops a sync whose buffer read failed, before anything was written.
+	 *
+	 * Puts the last sync time back, so the next run counts the same views, and
+	 * logs why. The lock is left to expire on its own, so the fallbacks, which
+	 * now see a stale sync, wait out its five minutes instead of retrying a
+	 * failing sync on every view and admin page load.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param mixed  $stored The last sync time as stored before this run, or false.
+	 * @param string $what   What could not be read, for the log.
+	 * @param string $error  The database error.
+	 *
+	 * @return ErrorCode ErrorCode::DatabaseError, for sync() to return.
+	 */
+	private static function stop_after_read_error( mixed $stored, string $what, string $error ): ErrorCode {
+		mai_analytics_logger()->error( sprintf( 'Sync could not read %s from the buffer: %s. Nothing was changed, and the views will be counted on the next run.', $what, $error ) );
+
+		if ( false === $stored ) {
+			delete_option( 'mai_analytics_synced' );
+		} else {
+			update_option( 'mai_analytics_synced', $stored, false );
+		}
+
+		return ErrorCode::DatabaseError;
 	}
 
 	/**
@@ -293,6 +344,8 @@ class Sync {
 	/**
 	 * Updates a meta value for a post, term, or user.
 	 *
+	 * @since 1.4.0 Increments in SQL, so a failed meta read can't replace the stored count.
+	 *
 	 * @param int    $object_id   The post, term, or user ID.
 	 * @param string $object_type The object type: 'post', 'term', or 'user'.
 	 * @param string $key         The meta key to update.
@@ -303,23 +356,92 @@ class Sync {
 	 */
 	public static function update_meta( int $object_id, string $object_type, string $key, string $mode, int $value ): void {
 		$functions = [
-			'post' => [ 'get' => 'get_post_meta', 'update' => 'update_post_meta' ],
-			'term' => [ 'get' => 'get_term_meta', 'update' => 'update_term_meta' ],
-			'user' => [ 'get' => 'get_user_meta', 'update' => 'update_user_meta' ],
+			'post' => 'update_post_meta',
+			'term' => 'update_term_meta',
+			'user' => 'update_user_meta',
 		];
 
 		if ( ! isset( $functions[ $object_type ] ) ) {
 			return;
 		}
 
-		$func = $functions[ $object_type ];
-
 		if ( 'increment' === $mode ) {
-			$current = (int) call_user_func( $func['get'], $object_id, $key, true );
-			$value   = $current + $value;
+			self::increment_meta( $object_id, $object_type, $key, $value );
+			return;
 		}
 
-		call_user_func( $func['update'], $object_id, $key, $value );
+		call_user_func( $functions[ $object_type ], $object_id, $key, $value );
+	}
+
+	/**
+	 * Adds to a meta value in one UPDATE, adding the row when there is none.
+	 *
+	 * Reading the value, adding and writing it back would turn a failed read
+	 * into a lost count: core caches an empty list for an object whose meta
+	 * read failed (wp-includes/meta.php, update_meta_cache()), so the read
+	 * gives 0 and the write replaces the lifetime count with this run's delta.
+	 * A failed UPDATE keeps the stored value and loses only this delta.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int    $object_id   The post, term, or user ID.
+	 * @param string $object_type The object type: 'post', 'term', or 'user'.
+	 * @param string $key         The meta key.
+	 * @param int    $delta       The amount to add.
+	 *
+	 * @return void
+	 */
+	private static function increment_meta( int $object_id, string $object_type, string $key, int $delta ): void {
+		global $wpdb;
+
+		$table = _get_meta_table( $object_type );
+
+		if ( ! $table ) {
+			return;
+		}
+
+		// The column name follows core's rule (wp-includes/meta.php, update_metadata()).
+		$column = sanitize_key( $object_type . '_id' );
+
+		// A value that isn't a whole number counts as 0, as the PHP cast did,
+		// instead of failing the UPDATE in strict mode.
+		$updated = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$table} SET meta_value = IF( meta_value REGEXP '^[0-9]+$', meta_value, 0 ) + %d WHERE {$column} = %d AND meta_key = %s",
+				$delta,
+				$object_id,
+				$key
+			)
+		);
+
+		wp_cache_delete( $object_id, $object_type . '_meta' );
+
+		if ( false === $updated ) {
+			mai_analytics_logger()->error( sprintf( 'Sync could not add %d to %s for %s %d: %s. The stored count was kept.', $delta, $key, $object_type, $object_id, $wpdb->last_error ) );
+			return;
+		}
+
+		if ( 0 === $updated ) {
+			add_metadata( $object_type, $object_id, $key, $delta, true );
+			return;
+		}
+
+		// Tell listeners, as update_metadata() does (wp-includes/meta.php:353).
+		// Core's own listeners bump the cache's last_changed key, and search
+		// plugins such as ElasticPress reindex from it.
+		$id_column = 'user' === $object_type ? 'umeta_id' : 'meta_id';
+		$rows      = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT {$id_column} AS meta_id, meta_value FROM {$table} WHERE {$column} = %d AND meta_key = %s",
+				$object_id,
+				$key
+			)
+		);
+
+		foreach ( (array) $rows as $row ) {
+			/** This action is documented in wp-includes/meta.php */
+			do_action( "updated_{$object_type}_meta", (int) $row->meta_id, $object_id, $key, $row->meta_value );
+		}
 	}
 
 	/**

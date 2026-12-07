@@ -5,7 +5,7 @@ View tracking for WordPress posts, terms, and authors. Supports self-hosted trac
 ## Features
 
 - First-party view tracking via JS beacon (`navigator.sendBeacon`)
-- Tracks all public post types, taxonomy archives, and author archives automatically
+- Tracks every publicly viewable post type (attachments excepted), post type archives, taxonomy archives, and author archives automatically. An author archive counts only when the author has a publicly viewable post.
 - Web + app source split (`mai_views_web`, `mai_views_app`)
 - Trending views with configurable window (default 7 days)
 - External provider support: Google Analytics 4 (via Site Kit), Matomo, Jetpack Stats
@@ -35,11 +35,11 @@ When both the standalone plugin and Mai Publisher's bundled copy are active, the
 
 Navigate to **Settings > Mai Analytics** (or **Mai Theme > Mai Analytics** when using Mai Theme) to configure:
 
-- **Disabled** — No tracking or syncing. Dashboard shows existing data.
-- **Self-Hosted** — Built-in beacon tracking with buffer table aggregation.
-- **Google Analytics (via Site Kit)** — Fetches pageview data from GA4. Requires Site Kit plugin with GA4 configured.
-- **Matomo** — Fetches from a self-hosted Matomo instance.
-- **Jetpack Stats** — Fetches from Jetpack's built-in stats (posts only).
+- **Disabled:** no tracking or syncing. The dashboard shows existing data.
+- **Self-Hosted:** built-in beacon tracking with buffer table aggregation.
+- **Google Analytics (via Site Kit):** fetches pageview data from GA4. Requires the Site Kit plugin with GA4 set up.
+- **Matomo:** fetches from a self-hosted Matomo instance.
+- **Jetpack Stats:** fetches from Jetpack's built-in stats (posts only).
 
 ## Meta Keys
 
@@ -61,11 +61,11 @@ All meta keys are registered with `show_in_rest: true`.
 Displays the view count for the current post or term. Attributes:
 
 ```
-views              — '' for all-time, 'trending' for trending views
-min                — Minimum views before displaying (default: 20)
-format             — 'short' for abbreviated (2K+), '' for full (2,143)
-icon               — Icon name for Mai Engine (default: 'heart')
-icon_style         — solid, light, etc. (default: 'solid')
+views              '' for all-time, 'trending' for trending views
+min                Minimum views before displaying (default: 20)
+format             'short' for abbreviated (2K+), '' for full (2,143)
+icon               Icon name for Mai Engine (default: 'heart')
+icon_style         solid, light, etc. (default: 'solid')
 ```
 
 ## Template Functions
@@ -105,7 +105,7 @@ wp mai-analytics stats --type=user   # Users only
 
 ### `wp mai-analytics sync`
 
-Force a sync immediately. Automatically routes based on the data source setting — runs buffer-to-meta aggregation in self-hosted mode, or fetches from the external provider in Site Kit/Matomo/Jetpack mode.
+Force a sync immediately. It follows the data source setting. In self-hosted mode it aggregates the buffer into meta. In Site Kit, Matomo or Jetpack mode it fetches from the provider.
 
 ```
 wp mai-analytics sync
@@ -114,7 +114,7 @@ wp mai-analytics sync --verbose  # Show data source and buffer row counts
 
 ### `wp mai-analytics warm`
 
-Bulk-fetch stats from the active provider for all objects (or a filtered subset). Unlike provider-sync which only fetches objects in the buffer, warm fetches everything — useful after switching providers or on staging sites that need production data.
+Bulk-fetch stats from the active provider for all objects (or a filtered subset). Unlike provider-sync which only fetches objects in the buffer, warm fetches everything. Use it after switching providers, or on staging sites that need production data.
 
 ```
 wp mai-analytics warm                                    # All objects
@@ -178,9 +178,37 @@ wp mai-analytics update-bots
 |--------|---------|-------------|
 | `mai_analytics_trending_window` | `7` (days) | Trending calculation window |
 | `mai_analytics_retention` | `14` (days) | Buffer row retention |
-| `mai_analytics_sync_interval` | `5` (minutes) | Sync transient TTL |
+| `mai_analytics_sync_interval` | `5` (minutes) | Reported to Mai Publisher only. Does not change the sync schedule. |
 | `mai_analytics_exclude_bots` | `true` | Filter bot user-agents |
 | `mai_analytics_tracking_enabled` | `true` on production | Override beacon tracking per environment |
+
+## REST API
+
+Every route lives under `/wp-json/mai-analytics/v1`.
+
+### Public routes
+
+- `POST /view/{post|term|user}/{id}` and `POST /view/post_type/{name}` record a view. They take `source` (`web` or `app`, default `web`) and answer `{ "success": true }`.
+- `GET /views/{post|term|user}/{id}` and `GET /views/post_type/{name}` answer the item's `views` and `trending` counts.
+- `GET /views/trending` lists the most viewed items. It takes `type` (`post`, `term`, `user` or `post_type`), `period` (`6h`, `24h` or `7d`), `per_page` (1 to 100), `taxonomy`, and `terms` (at most 100 IDs). A `taxonomy` that is unknown or not publicly viewable answers an empty list.
+
+### Admin routes
+
+- `GET /admin/top/posts`, `/admin/top/terms`, `/admin/top/authors`, `/admin/top/archives`, `/admin/filters` and `/admin/search` need the `edit_others_posts` capability. The `/admin/top/*` routes take `page` and `per_page` (default 25, at most 100), and their `term_id` and `author` lists take at most 100 IDs. `/admin/search` takes `page` and `per_page` (default 50, at most 100) and sends `X-WP-Total` and `X-WP-TotalPages`.
+- `POST /admin/sync-now`, `/admin/warm`, `/admin/health` and `/admin/dismiss-error` need `manage_options`.
+
+### Errors
+
+Every error carries `code`, `message` and `data.status`. The plugin's own errors on the view routes (403, 404 and 503) also keep `"success": false`. Argument errors (400) and permission errors don't. A Warm provider error (502) keeps the progress fields.
+
+- **400 `mai_analytics_invalid_request`:** an argument is missing or wrong. A caller who fails the permission check gets core's 401 or 403 `rest_forbidden` first.
+- **403 `mai_analytics_bot`:** in self-hosted mode with bot filtering on (the default), a view from a bot user agent.
+- **404 `mai_analytics_not_found`:** the item is missing or not publicly viewable.
+- **429 `mai_analytics_busy`:** Sync Now found another sync running. The response sends `Retry-After: 1`.
+- **501 `mai_analytics_provider_unavailable`:** Sync Now has no working provider set up.
+- **501 `mai_analytics_provider_required`:** Warm was called in self-hosted mode.
+- **502 `mai_analytics_provider_request_failed`:** the provider answered with an error.
+- **503 `mai_analytics_database_error`:** a query failed. For Sync Now, nothing was changed. The response sends `Retry-After: 1`, so try again.
 
 ## How It Works
 
@@ -192,21 +220,21 @@ Every page load outputs a single inline script in `wp_footer`:
 <script>if('sendBeacon' in navigator){navigator.sendBeacon('/wp-json/mai-analytics/v1/view/post/123');}</script>
 ```
 
-`navigator.sendBeacon` is fire-and-forget — no response needed, non-blocking, works during page unload. The visitor never waits. On cached pages (Varnish, nginx, etc.), PHP doesn't run at all — only the beacon JS fires from the browser.
+`navigator.sendBeacon` is fire-and-forget. It needs no response, doesn't block, and works during page unload. The visitor never waits. On cached pages (Varnish, nginx, etc.), PHP doesn't run at all. Only the beacon JS fires from the browser.
 
-The beacon hits a REST endpoint that does **one INSERT** into a buffer table (`wp_mai_analytics_buffer`). No meta reads, no meta writes, no aggregation. One row, ~1ms, done.
+The beacon hits a REST endpoint that does **one INSERT** into a buffer table (`wp_mai_analytics_buffer`). Before it, the endpoint checks that the item is publicly viewable (for an author, that they have a publicly viewable post). For a web view in provider mode, it also checks whether the item is already queued. No meta reads, no meta writes, no aggregation.
 
 Logged-in users with `edit_posts` capability are excluded. Bots are filtered by user-agent. Non-production environments are excluded automatically.
 
 ### The buffer table
 
-Append-only. No UPDATEs, no DELETEs during normal traffic. MySQL handles append-only INSERTs extremely well — no row locking contention.
+Append-only. No UPDATEs, no DELETEs during normal traffic. MySQL handles append-only INSERTs extremely well, with no row locking contention.
 
 At 2M views/month with 14-day retention: ~940K rows, ~75MB. Trivial for MySQL.
 
 ### Why buffer rows are kept after sync
 
-**Self-hosted mode:** Total views (`mai_views`) are an incrementing counter — each sync aggregates new rows into meta. But trending views (`mai_trending`) are recalculated every sync by counting raw rows in the sliding window:
+**Self-hosted mode:** Total views (`mai_views`) are an incrementing counter. Each sync aggregates new rows into meta. But trending views (`mai_trending`) are recalculated every sync by counting raw rows in the sliding window:
 
 ```sql
 SELECT object_id, COUNT(*) FROM wp_mai_analytics_buffer
@@ -217,40 +245,40 @@ GROUP BY object_id, object_type
 If rows were deleted after aggregating totals, the next sync would calculate trending as 0 for everything. The buffer IS the trending data. Rows are pruned only when they're older than the retention period (default 14 days), which must be >= the trending window (default 7 days).
 
 Row lifecycle in self-hosted mode:
-1. **Inserted** — contributes to next sync's total increment AND trending count
-2. **3 days old** — already aggregated into total, still counted for trending (within 7-day window)
-3. **8 days old** — outside trending window, kept until retention cutoff
-4. **15 days old** — pruned
+1. **Inserted:** counts toward the next sync's total increment AND the trending count
+2. **3 days old:** already in the total, still counted for trending (within the 7-day window)
+3. **8 days old:** outside the trending window, kept until the retention cutoff
+4. **15 days old:** pruned
 
-**Provider mode (Site Kit, Matomo, Jetpack):** The provider supplies both total AND trending web view counts from its own data. Web buffer rows are **deleted immediately** during provider sync — they were only used as signals to know which objects to fetch from the provider. Only app buffer rows are kept for trending (since providers don't track app traffic). The buffer is much smaller in provider mode.
+**Provider mode (Site Kit, Matomo, Jetpack):** The provider supplies both total AND trending web view counts from its own data. Web buffer rows are **deleted immediately** during provider sync. They were only signals for which objects to fetch from the provider. Only app buffer rows are kept for trending (since providers don't track app traffic). The buffer is much smaller in provider mode.
 
 ### Syncing buffer to meta
 
 A WP-Cron job runs every 15 minutes and aggregates buffer rows into post/term/user meta:
 
-1. `SELECT ... GROUP BY object_id, object_type, source` — count new views since last sync
+1. `SELECT ... GROUP BY object_id, object_type, source` counts new views since the last sync
 2. Increment `mai_views_web`, `mai_views_app`, recompute `mai_views` total
 3. Recalculate `mai_trending` from all rows in the trending window
 4. Prune old rows beyond retention
 
-**Meta writes are batched** — instead of updating `mai_views` on every single view (which would cause lock contention on popular posts with thousands of concurrent visitors), the buffer collects views and one sync process aggregates them. One process, one set of UPDATEs, no race conditions.
+**Meta writes are batched.** Instead of updating `mai_views` on every single view (which would cause lock contention on popular posts with thousands of concurrent visitors), the buffer collects views and one sync process aggregates them. One process, one set of UPDATEs, no race conditions.
 
 ### Provider mode (Site Kit, Matomo, Jetpack)
 
-When using an external provider, the buffer serves as a **signaling mechanism** — it records which pages were visited, then provider sync fetches the real counts from GA4/Matomo/Jetpack. The buffer rows aren't the final data; the provider is the source of truth.
+When using an external provider, the buffer serves as a **signaling mechanism**. It records which pages were visited, then provider sync fetches the real counts from GA4/Matomo/Jetpack. The buffer rows aren't the final data; the provider is the source of truth.
 
 Web buffer rows are deduplicated (one per object per sync cycle) to keep the buffer small. App views are always counted from the buffer since external providers don't track app traffic.
 
 #### Matomo configuration notes
 
-The all-time window queries `Actions.getPageUrl` with `period=year, date=last5` (five pre-archived yearly buckets). Trending uses `period=day, date=lastN`. Both rely on Matomo's archiver having pre-built archives — if your Matomo install runs `console core:archive` daily (the recommended setup), responses are fast and memory usage is minimal. If you're seeing 5xx errors during sync:
+The all-time window queries `Actions.getPageUrl` with `period=year, date=last5` (five pre-archived yearly buckets). Trending uses `period=day, date=lastN`. Both rely on Matomo's archiver having pre-built archives. If your Matomo install runs `console core:archive` daily (the recommended setup), responses are fast and memory usage is minimal. If you're seeing 5xx errors during sync:
 
 - **Raise PHP memory** for Matomo's PHP-FPM pool to **at least 512 MB** (`memory_limit = 512M` in `php.ini`). 256 MB is the historical default and isn't enough for high-traffic sites.
 - **Set `pm.max_requests`** in PHP-FPM to **100–200** so workers respawn periodically and reclaim memory rather than holding onto archive data across many requests.
-- **Lower the bulk chunk size** in **Mai Analytics > Settings > Bulk Chunk Size** if Matomo still struggles. Default is 10 URLs per bulk request (= 20 sub-queries with 2 windows). Drop to 5 or even 1 if your Matomo can't handle the default — the `mai_analytics_matomo_bulk_chunk` filter is also still available for code-level overrides.
+- **Lower the bulk chunk size** in **Mai Analytics > Settings > Bulk Chunk Size** if Matomo still struggles. Default is 10 URLs per bulk request (= 20 sub-queries with 2 windows). Drop to 5 or even 1 if your Matomo can't handle the default. The `mai_analytics_matomo_bulk_chunk` filter still works for overrides in code.
 - **Make sure `console core:archive` runs daily.** Without it, every API call has to compute archives on-demand, which is slow and memory-intensive.
 
-When provider calls fail, the error is captured (with a timestamp) in the `mai_analytics_provider_error` transient and surfaced as a dismissible notice on the Mai Analytics dashboard, so you can tell at a glance whether you're looking at a fresh failure or hours-old residue.
+When provider calls fail, the error is captured (with a timestamp) in the `mai_analytics_provider_error` option and surfaced as a dismissible notice on the Mai Analytics dashboard, so you can tell at a glance whether you're looking at a fresh failure or hours-old residue.
 
 ### Sync reliability
 
@@ -258,27 +286,31 @@ Three layers ensure sync always runs, even if WP-Cron fails:
 
 | Layer | Trigger | Stale threshold | Where it runs |
 |-------|---------|----------------|---------------|
-| WP-Cron | Every 15 min | — | Cron process |
+| WP-Cron | Every 15 min | None | Cron process |
 | Admin fallback | Dashboard visit | 30 min stale | Inline on admin_init |
 | Beacon fallback | Every view POST | 1 hour stale | Shutdown callback |
 
 Both `Sync::sync()` and `ProviderSync::sync()` have transient-based concurrency locks that prevent stacking. The last-sync timestamp is written at the START of sync so fallback triggers don't re-fire while sync is running.
 
+A provider sync can stop early: after ten minutes, or when the provider fails and the circuit breaker trips. Every object it did not sync, whether its batch failed or it was never reached, goes on a list in the `mai_analytics_provider_unreached` option, and a catchup event is scheduled. The next provider sync, usually that catchup, syncs the listed objects first, at most 500 per run, whether or not they were viewed again. An object leaves the list only once its sync succeeds, or once it no longer exists. If the list can't be read, the sync changes nothing and tries again later. Buffer rows of any source are pruned once they are older than the retention period.
+
+The queued web rows of the listed items stay in the buffer until then. They are real views, so they still count toward `GET /views/trending` while they fall inside its window (decided by mai-coordinator, 2026-11-20). The health check's "Items waiting for the provider" line shows how many items are on the list.
+
 ### Why this scales
 
 - **Page load: zero DB writes.** Cached pages serve the beacon script without PHP.
-- **Beacon POST: one INSERT.** No locks, no contention, no cascading writes.
+- **Beacon POST: a viewability check and one INSERT.** No locks, no contention, no cascading writes.
 - **Meta writes: batched every 15 min.** One process, no race conditions.
-- **Sync runs outside request lifecycle.** Cron or shutdown callback — visitors never wait.
+- **Sync runs outside the request lifecycle.** It runs in cron or a shutdown callback, so visitors never wait.
 - **Trending is a COUNT, not a running total.** Fast indexed range scan on the buffer table.
 
-At 5K concurrent users all loading a page in the same second, that's 5K INSERTs — MySQL handles 10K+ simple INSERTs/sec easily. The visitors' browsers send the beacon after paint; the response is ~50 bytes of JSON.
+At 5K concurrent users all loading a page in the same second, that's 5K INSERTs. MySQL handles 10K+ simple INSERTs/sec easily. The visitors' browsers send the beacon after paint; the response is ~50 bytes of JSON.
 
 ### Rate limiting and DDoS
 
-Mai Analytics does not implement application-level rate limiting. The beacon endpoint is intentionally lightweight (one INSERT, ~1ms) to minimize server load, and adding per-request checks would negate that.
+Mai Analytics does not implement application-level rate limiting. The beacon endpoint is intentionally lightweight (a viewability check and one INSERT) to minimize server load, and adding per-request checks would negate that.
 
-**In provider mode**, the dedup logic already prevents abuse — only one buffer row per object per sync cycle, regardless of how many times the endpoint is hit.
+**In provider mode**, web views keep at most one buffer row per item per sync cycle, however often the endpoint is hit. App views are always saved, so the advice below applies to them too.
 
 **In self-hosted mode**, the bot filter blocks known user-agents, but a determined attacker could inflate counts by looping POST requests. This is an infrastructure concern:
 
@@ -286,7 +318,7 @@ Mai Analytics does not implement application-level rate limiting. The beacon end
 - **nginx** `limit_req_zone` can cap requests per IP to the `/wp-json/` path
 - **Managed WordPress hosts** (WP Engine, Flywheel, Kinsta) include DDoS protection
 
-This is the standard approach — Google Analytics, Matomo, and Plausible all rely on infrastructure-level protection for their collection endpoints rather than application-level rate limiting.
+This is the standard approach. Google Analytics, Matomo, and Plausible all rely on infrastructure-level protection for their collection endpoints rather than application-level rate limiting.
 
 ## Environment Handling
 
@@ -303,3 +335,46 @@ add_filter( 'mai_analytics_tracking_enabled', '__return_true' );
 ```
 
 Provider sync, dashboard, CLI, and all read operations work on any environment.
+
+## Testing
+
+### Unit tests
+
+Run them in a checkout with the dev dependencies installed:
+
+```bash
+WP_TESTS_DIR=/tmp/wordpress-tests-lib vendor/bin/phpunit
+```
+
+If `/tmp/wordpress-tests-lib` is missing, set it up first with `bin/install-wp-tests.sh <db name> <db user> <db password> localhost latest true`.
+
+### End-to-end tests
+
+`bin/e2e.js` runs the plugin on a real local site, in headless Chrome and through WP-CLI:
+
+```bash
+NODE_PATH=~/node_modules node bin/e2e.js --base https://example.test --wp /path/to/wordpress
+```
+
+It needs Node 22.19 or newer, Playwright on `NODE_PATH`, Chrome, and WP-CLI. It only runs against a local site, and only when the site's buffer table and view meta are empty. A site whose WordPress folder holds `SITE-LOCK.md` is shared, so the run refuses it unless `MAI_AUTH_SITE_OK=1` says the site was claimed first.
+
+It covers:
+
+- The tracker, from a page view of a post, a category, an author and a post type archive to a buffer row. Bots, editors, private posts and attachments are not counted.
+- The self-hosted sync, from the buffer to the view meta, run through its cron hook.
+- The public routes: recording and reading views, and trending with its filters and errors.
+- The admin routes as an admin, a subscriber and a signed-out visitor, including Sync Now's 429 while a sync is running.
+- The dashboard in headless Chrome, including the notice when the filters can't load, and the health check.
+- The WP-CLI commands.
+- Activation and deactivation, and their cron events.
+- The provider sync against a fake Matomo the script runs on localhost: a full sync, a failing Matomo and its circuit breaker, a sync that stops early, the catchup event that finishes it, and warm.
+- The upgrade from 1.3.7, with data written the way 1.3.7 wrote it, and the catchup event 1.3.7 left behind.
+
+It saves every `mai_analytics` option row first and puts each back byte for byte, deletes everything it made, and exits 1 on any failure. The comment at the top of the script lists everything it changes.
+
+Not covered end to end:
+
+- **Site Kit and Jetpack.** They need a connected Google or WordPress.com account. Only the unit tests cover them, so these are a known gap.
+- **Uninstall.** It deletes the site's own options and table, so only `tests/test-uninstall.php` covers it.
+- **`wp mai-analytics seed`**, which writes views on random real posts, and **`update-bots`**, which fetches from GitHub.
+- **The REST warm route in provider mode**, which walks every post on the site. `wp mai-analytics warm --ids` is covered instead.

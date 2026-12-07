@@ -62,10 +62,12 @@ class AdminRestApi {
 				],
 				'term_id' => [
 					'default'           => '',
+					'validate_callback' => [ IdList::class, 'within_limit' ],
 					'sanitize_callback' => 'sanitize_text_field',
 				],
 				'author' => [
 					'default'           => '',
+					'validate_callback' => [ IdList::class, 'within_limit' ],
 					'sanitize_callback' => 'sanitize_text_field',
 				],
 				'search' => [
@@ -153,6 +155,19 @@ class AdminRestApi {
 					'default'           => '',
 					'sanitize_callback' => 'sanitize_text_field',
 				],
+				'page' => [
+					'type'              => 'integer',
+					'default'           => 1,
+					'minimum'           => 1,
+					'validate_callback' => 'rest_validate_request_arg',
+				],
+				'per_page' => [
+					'type'              => 'integer',
+					'default'           => 50,
+					'minimum'           => 1,
+					'maximum'           => 100,
+					'validate_callback' => 'rest_validate_request_arg',
+				],
 			],
 		] );
 
@@ -174,18 +189,21 @@ class AdminRestApi {
 					'type'              => 'integer',
 					'default'           => 0,
 					'minimum'           => 0,
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => 'absint',
 				],
 				'total_updated' => [
 					'type'              => 'integer',
 					'default'           => 0,
 					'minimum'           => 0,
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => 'absint',
 				],
 				'total_iterated' => [
 					'type'              => 'integer',
 					'default'           => 0,
 					'minimum'           => 0,
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => 'absint',
 				],
 				'force' => [
@@ -258,14 +276,47 @@ class AdminRestApi {
 	}
 
 	/**
+	 * Counts the queries that have failed so far in this request.
+	 *
+	 * wpdb adds every failed query to this global, even with errors suppressed
+	 * (wp-includes/class-wpdb.php, print_error()), so a later count above an
+	 * earlier one means a query between them failed. last_error only holds the
+	 * most recent query's error, and a dashboard route runs several.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return int
+	 */
+	private function failed_query_count(): int {
+		global $EZSQL_ERROR;
+
+		return is_array( $EZSQL_ERROR ) ? count( $EZSQL_ERROR ) : 0;
+	}
+
+	/**
+	 * Builds the error for dashboard data that could not be read.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return WP_REST_Response
+	 */
+	private function read_error(): WP_REST_Response {
+		return Errors::response( ErrorCode::DatabaseError, __( 'The dashboard data could not be read. Try again.', 'mai-analytics' ) );
+	}
+
+	/**
 	 * Returns paginated top posts ranked by views or trending.
+	 *
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails.
 	 *
 	 * @param WP_REST_Request $request The incoming request with filter and pagination params.
 	 *
-	 * @return WP_REST_Response Paginated post data with source breakdown.
+	 * @return WP_REST_Response Paginated post data with source breakdown, or a 503.
 	 */
 	public function get_top_posts( WP_REST_Request $request ): WP_REST_Response {
 		global $wpdb;
+
+		$failed = $this->failed_query_count();
 
 		$orderby        = $request->get_param( 'orderby' );
 		$order          = $request->get_param( 'order' );
@@ -361,11 +412,19 @@ class AdminRestApi {
 			)
 		);
 
+		if ( $this->failed_query_count() > $failed ) {
+			return $this->read_error();
+		}
+
 		// Source breakdown from buffer for this page's IDs.
 		$source_map = $this->get_source_breakdown(
 			array_map( fn( $r ) => (int) $r->ID, $results ),
 			'post'
 		);
+
+		if ( $this->failed_query_count() > $failed ) {
+			return $this->read_error();
+		}
 
 		$items = [];
 
@@ -395,12 +454,16 @@ class AdminRestApi {
 	/**
 	 * Returns paginated top terms ranked by views or trending.
 	 *
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails.
+	 *
 	 * @param WP_REST_Request $request The incoming request with filter and pagination params.
 	 *
-	 * @return WP_REST_Response Paginated term data with source breakdown.
+	 * @return WP_REST_Response Paginated term data with source breakdown, or a 503.
 	 */
 	public function get_top_terms( WP_REST_Request $request ): WP_REST_Response {
 		global $wpdb;
+
+		$failed = $this->failed_query_count();
 
 		$orderby   = $request->get_param( 'orderby' );
 		$order     = $request->get_param( 'order' );
@@ -461,10 +524,18 @@ class AdminRestApi {
 			)
 		);
 
+		if ( $this->failed_query_count() > $failed ) {
+			return $this->read_error();
+		}
+
 		$source_map = $this->get_source_breakdown(
 			array_map( fn( $r ) => (int) $r->term_id, $results ),
 			'term'
 		);
+
+		if ( $this->failed_query_count() > $failed ) {
+			return $this->read_error();
+		}
 
 		$items = [];
 
@@ -495,12 +566,16 @@ class AdminRestApi {
 	/**
 	 * Returns paginated top authors ranked by views or trending.
 	 *
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails.
+	 *
 	 * @param WP_REST_Request $request The incoming request with pagination params.
 	 *
-	 * @return WP_REST_Response Paginated author data with source breakdown.
+	 * @return WP_REST_Response Paginated author data with source breakdown, or a 503.
 	 */
 	public function get_top_authors( WP_REST_Request $request ): WP_REST_Response {
 		global $wpdb;
+
+		$failed = $this->failed_query_count();
 
 		$orderby   = $request->get_param( 'orderby' );
 		$order     = $request->get_param( 'order' );
@@ -544,10 +619,18 @@ class AdminRestApi {
 			)
 		);
 
+		if ( $this->failed_query_count() > $failed ) {
+			return $this->read_error();
+		}
+
 		$source_map = $this->get_source_breakdown(
 			array_map( fn( $r ) => (int) $r->ID, $results ),
 			'user'
 		);
+
+		if ( $this->failed_query_count() > $failed ) {
+			return $this->read_error();
+		}
 
 		$items = [];
 
@@ -642,9 +725,12 @@ class AdminRestApi {
 	 * options change much more slowly than the views numbers themselves and
 	 * this endpoint fires on every dashboard page load.
 	 *
+	 * @since 1.4.0 Answers 503 mai_analytics_database_error when a query fails,
+	 *              and caches nothing then.
+	 *
 	 * @param WP_REST_Request $request The incoming request.
 	 *
-	 * @return WP_REST_Response Available post types and taxonomies that have data.
+	 * @return WP_REST_Response Available post types and taxonomies that have data, or a 503.
 	 */
 	public function get_filters( WP_REST_Request $request ): WP_REST_Response {
 		$cached = get_transient( 'mai_analytics_admin_filters' );
@@ -654,6 +740,8 @@ class AdminRestApi {
 		}
 
 		global $wpdb;
+
+		$failed = $this->failed_query_count();
 
 		$public_types     = get_post_types( [ 'public' => true ] );
 		$public_taxonomies = get_taxonomies( [ 'public' => true ] );
@@ -695,6 +783,11 @@ class AdminRestApi {
 			   AND tt.taxonomy IN ('{$tax_list}')"
 		);
 
+		// A failed read is never cached, so the next page load asks again.
+		if ( $this->failed_query_count() > $failed ) {
+			return $this->read_error();
+		}
+
 		foreach ( $taxonomy_rows as $slug ) {
 			$tax = get_taxonomy( $slug );
 
@@ -719,17 +812,24 @@ class AdminRestApi {
 	/**
 	 * Searches authors or terms by name for the autocomplete filters.
 	 *
-	 * @param WP_REST_Request $request The incoming request with type, taxonomy, and search params.
+	 * @since 1.4.0 Takes page and per_page, sends the total headers, and answers
+	 *              503 when a query fails.
 	 *
-	 * @return WP_REST_Response Up to 20 matching results.
+	 * @param WP_REST_Request $request The incoming request with type, taxonomy, search, page and per_page params.
+	 *
+	 * @return WP_REST_Response Up to `per_page` matching results (50 by default), with
+	 *                          X-WP-Total and X-WP-TotalPages headers, or 503
+	 *                          mai_analytics_database_error when a query fails.
 	 */
 	public function search( WP_REST_Request $request ): WP_REST_Response {
 		global $wpdb;
 
-		$type     = $request->get_param( 'type' );
-		$search   = $request->get_param( 'search' );
-		$taxonomy = $request->get_param( 'taxonomy' );
+		$type       = $request->get_param( 'type' );
+		$search     = $request->get_param( 'search' );
+		$taxonomy   = $request->get_param( 'taxonomy' );
 		$has_search = strlen( $search ) >= 2;
+		$per_page   = (int) $request->get_param( 'per_page' );
+		$offset     = ( (int) $request->get_param( 'page' ) - 1 ) * $per_page;
 
 		if ( 'author' === $type ) {
 			// Match get_filters() — surface authors of viewed posts, not authors
@@ -745,24 +845,31 @@ class AdminRestApi {
 				$where .= $wpdb->prepare( ' AND u.display_name LIKE %s', '%' . $wpdb->esc_like( $search ) . '%' );
 			}
 
-			$results = $wpdb->get_results(
-				"SELECT DISTINCT u.ID as id, u.display_name as name
-				 FROM $wpdb->users u
+			$from = "FROM $wpdb->users u
 				 INNER JOIN $wpdb->posts p ON u.ID = p.post_author
 				 INNER JOIN $wpdb->postmeta pm ON p.ID = pm.post_id
-				 WHERE {$where}
-				 ORDER BY u.display_name ASC
-				 LIMIT 50"
+				 WHERE {$where}";
+
+			$count_sql = "SELECT COUNT(DISTINCT u.ID) {$from}";
+			$results   = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT DISTINCT u.ID as id, u.display_name as name
+					 {$from}
+					 ORDER BY u.display_name ASC
+					 LIMIT %d OFFSET %d",
+					$per_page,
+					$offset
+				)
 			);
 		} else {
 			if ( ! $taxonomy ) {
-				return new WP_REST_Response( [] );
+				return $this->search_response( [], 0, $per_page );
 			}
 
 			$public_taxonomies = get_taxonomies( [ 'public' => true ] );
 
 			if ( ! in_array( $taxonomy, $public_taxonomies, true ) ) {
-				return new WP_REST_Response( [] );
+				return $this->search_response( [], 0, $per_page );
 			}
 
 			$where = $wpdb->prepare( 'tt.taxonomy = %s AND tt.count > 0', $taxonomy );
@@ -771,34 +878,99 @@ class AdminRestApi {
 				$where .= $wpdb->prepare( ' AND t.name LIKE %s', '%' . $wpdb->esc_like( $search ) . '%' );
 			}
 
-			$results = $wpdb->get_results(
-				"SELECT t.term_id as id, t.name
-				 FROM $wpdb->terms t
+			$from = "FROM $wpdb->terms t
 				 INNER JOIN $wpdb->term_taxonomy tt ON t.term_id = tt.term_id
-				 WHERE {$where}
-				 ORDER BY t.name ASC
-				 LIMIT 50"
+				 WHERE {$where}";
+
+			$count_sql = "SELECT COUNT(DISTINCT t.term_id) {$from}";
+			$results   = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT t.term_id as id, t.name
+					 {$from}
+					 ORDER BY t.name ASC
+					 LIMIT %d OFFSET %d",
+					$per_page,
+					$offset
+				)
 			);
+		}
+
+		if ( $wpdb->last_error ) {
+			return $this->search_error();
 		}
 
 		$items = array_map( fn( $r ) => [
 			'id'   => (int) $r->id,
 			'name' => $r->name,
-		], $results );
+		], is_array( $results ) ? $results : [] );
 
-		return new WP_REST_Response( $items );
+		// A short first page already holds every match, so skip the second
+		// pass over the join. The dashboard asks on every keystroke.
+		if ( 0 === $offset && count( $items ) < $per_page ) {
+			$total = count( $items );
+		} else {
+			$total = (int) $wpdb->get_var( $count_sql );
+
+			if ( $wpdb->last_error ) {
+				return $this->search_error();
+			}
+		}
+
+		return $this->search_response( $items, $total, $per_page );
 	}
 
 	/**
-	 * Triggers an immediate provider sync.
+	 * Builds the error for a search whose query failed.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return WP_REST_Response
+	 */
+	private function search_error(): WP_REST_Response {
+		return Errors::response( ErrorCode::DatabaseError, __( 'The search could not be run. Try again.', 'mai-analytics' ) );
+	}
+
+	/**
+	 * Builds a search response: the bare array body plus the total headers.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param array $items    The rows for this page.
+	 * @param int   $total    The number of matching rows across every page.
+	 * @param int   $per_page The page size.
+	 *
+	 * @return WP_REST_Response
+	 */
+	private function search_response( array $items, int $total, int $per_page ): WP_REST_Response {
+		$response = new WP_REST_Response( $items );
+		$response->header( 'X-WP-Total', (string) $total );
+		$response->header( 'X-WP-TotalPages', (string) (int) ceil( $total / max( 1, $per_page ) ) );
+
+		return $response;
+	}
+
+	/**
+	 * Runs a sync now: the self-hosted sync, or a provider sync after a quick
+	 * connection check.
+	 *
+	 * @since 1.4.0 A sync that did not run answers 429 mai_analytics_busy or
+	 *              503 mai_analytics_database_error instead of "complete".
 	 *
 	 * @param WP_REST_Request $request The incoming request.
 	 *
-	 * @return WP_REST_Response Status message.
+	 * @return WP_REST_Response Status message, or 429, 501, 502 or 503 when the
+	 *                          sync did not run or the provider failed.
 	 */
 	public function sync_now( WP_REST_Request $request ): WP_REST_Response {
+		global $wpdb;
+
 		if ( 'self_hosted' === Settings::get( 'data_source' ) ) {
-			Sync::sync();
+			$not_run = Sync::sync();
+
+			if ( $not_run ) {
+				return $this->sync_error( $not_run );
+			}
+
 			return new WP_REST_Response( [ 'message' => 'Self-hosted sync complete.' ] );
 		}
 
@@ -810,7 +982,7 @@ class AdminRestApi {
 				? $provider->get_unavailable_reason()
 				: __( 'No provider configured.', 'mai-analytics' );
 
-			return new WP_REST_Response( [ 'message' => $reason ], 500 );
+			return Errors::response( ErrorCode::ProviderUnavailable, (string) $reason );
 		}
 
 		// Quick health check: try a small provider query to verify auth works.
@@ -820,12 +992,16 @@ class AdminRestApi {
 		$error = Sync::get_last_error()['message'];
 
 		if ( $error ) {
-			return new WP_REST_Response( [ 'message' => $error ], 500 );
+			return Errors::response( ErrorCode::ProviderRequestFailed, (string) $error );
 		}
 
 		$last_sync  = get_option( 'mai_analytics_provider_last_sync', 0 );
 		$since      = $last_sync ? gmdate( 'Y-m-d H:i:s', $last_sync ) : '1970-01-01 00:00:00';
 		$queue_size = count( Database::get_distinct_objects_since( $since ) );
+
+		if ( $wpdb->last_error ) {
+			return $this->sync_error( ErrorCode::DatabaseError );
+		}
 
 		if ( 0 === $queue_size ) {
 			return new WP_REST_Response( [ 'message' => __( 'Provider connected. No pages in the queue. Try "Warm Stats" to fetch all stats.', 'mai-analytics' ) ] );
@@ -833,15 +1009,39 @@ class AdminRestApi {
 
 		Sync::clear_provider_error();
 
-		ProviderSync::sync();
+		$not_run = ProviderSync::sync();
+
+		if ( in_array( $not_run, [ ErrorCode::Busy, ErrorCode::DatabaseError, ErrorCode::ProviderUnavailable ], true ) ) {
+			return $this->sync_error( $not_run );
+		}
 
 		$error = Sync::get_last_error()['message'];
 
 		if ( $error ) {
-			return new WP_REST_Response( [ 'message' => $error ], 500 );
+			return Errors::response( ErrorCode::ProviderRequestFailed, (string) $error );
 		}
 
 		return new WP_REST_Response( [ 'message' => sprintf( __( 'Sync complete. Processed %d objects.', 'mai-analytics' ), $queue_size ) ] );
+	}
+
+	/**
+	 * Builds the error for a sync that did not run.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param ErrorCode $code Why it did not run, as Sync::sync() or ProviderSync::sync() returned it.
+	 *
+	 * @return WP_REST_Response
+	 */
+	private function sync_error( ErrorCode $code ): WP_REST_Response {
+		$message = match ( $code ) {
+			ErrorCode::Busy                => __( 'A sync is already running. Try again in a few minutes.', 'mai-analytics' ),
+			ErrorCode::DatabaseError       => __( 'The sync could not read the saved views, so nothing was changed. Try again.', 'mai-analytics' ),
+			ErrorCode::ProviderUnavailable => __( 'The provider is not available.', 'mai-analytics' ),
+			default                        => __( 'The sync did not run. Try again.', 'mai-analytics' ),
+		};
+
+		return Errors::response( $code, $message );
 	}
 
 	/**
@@ -867,6 +1067,9 @@ class AdminRestApi {
 	 *               total_iterated?: int (default 0) }
 	 *   Response: { batch, total, updated, iterated, total_updated,
 	 *               total_iterated, done, next_cursor, message? }
+	 *   Error   : 501 mai_analytics_provider_required in self-hosted mode, or
+	 *             502 mai_analytics_provider_request_failed with the progress
+	 *             fields above, each with code, message and data.status.
 	 *
 	 * `iterated` and `updated` diverge when a batch's provider call fails:
 	 * iterated still counts the objects walked over, updated only counts
@@ -874,13 +1077,15 @@ class AdminRestApi {
 	 * client report honest progress instead of treating preserved-meta
 	 * batches as successes.
 	 *
+	 * @since 1.4.0 Errors carry code, message and data.status.
+	 *
 	 * @param WP_REST_Request $request The incoming request.
 	 *
-	 * @return WP_REST_Response Progress payload for the client to act on.
+	 * @return WP_REST_Response Progress payload for the client to act on, or a 501 or 502.
 	 */
 	public function warm( WP_REST_Request $request ): WP_REST_Response {
 		if ( 'self_hosted' === Settings::get( 'data_source' ) ) {
-			return new WP_REST_Response( [ 'message' => 'Warm is only available in provider mode.' ], 400 );
+			return Errors::response( ErrorCode::ProviderRequired, 'Warm is only available in provider mode.' );
 		}
 
 		$cursor         = (int) $request->get_param( 'cursor' );
@@ -903,12 +1108,15 @@ class AdminRestApi {
 				'done'           => true,
 				'total_updated'  => $total_updated,
 				'total_iterated' => $total_iterated,
-				'message'        => $error
-					? $error
-					: sprintf( 'Warm complete. Updated %d objects.', $total_updated ),
 			];
 
-			return new WP_REST_Response( $payload, $error ? 500 : 200 );
+			if ( $error ) {
+				return Errors::response( ErrorCode::ProviderRequestFailed, (string) $error, [], $payload );
+			}
+
+			$payload['message'] = sprintf( 'Warm complete. Updated %d objects.', $total_updated );
+
+			return new WP_REST_Response( $payload );
 		}
 
 		$batch_updated   = (int) ( $progress['updated'] ?? 0 );
@@ -929,15 +1137,14 @@ class AdminRestApi {
 			'next_cursor'    => $cursor + 1,
 		];
 
-		if ( $done ) {
-			$payload['message'] = sprintf( 'Warm complete. Updated %d objects.', $total_updated );
-		}
-
 		$error = Sync::get_last_error()['message'];
 
 		if ( $error ) {
-			$payload['message'] = $error;
-			return new WP_REST_Response( $payload, 500 );
+			return Errors::response( ErrorCode::ProviderRequestFailed, (string) $error, [], $payload );
+		}
+
+		if ( $done ) {
+			$payload['message'] = sprintf( 'Warm complete. Updated %d objects.', $total_updated );
 		}
 
 		return new WP_REST_Response( $payload );
@@ -945,7 +1152,7 @@ class AdminRestApi {
 
 	/**
 	 * Gets web/app source breakdown for a set of object IDs from meta.
-	 * Only queries the current page's IDs (max 25) to avoid expensive joins.
+	 * Only queries the current page's IDs (at most 100) to avoid expensive joins.
 	 *
 	 * @param int[]  $ids         The object IDs to get source counts for.
 	 * @param string $object_type The object type: 'post', 'term', or 'user'.

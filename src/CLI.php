@@ -57,7 +57,7 @@ class CLI {
 				WP_CLI::log( WP_CLI::colorize( "%B=== {$current_section} ===%n" ) );
 			}
 
-			$detail = $c['detail'] ? " — {$c['detail']}" : '';
+			$detail = $c['detail'] ? " ({$c['detail']})" : '';
 
 			$line = match ( $c['status'] ) {
 				'pass' => WP_CLI::colorize( "  %G\u{2713}%n {$c['label']}{$detail}" ),
@@ -68,27 +68,46 @@ class CLI {
 			WP_CLI::log( $line );
 		}
 
-		// Auto-fix: recreate table and reschedule cron if missing.
+		// Auto-fix: recreate table and reschedule cron if missing. Each fix that
+		// works takes its check out of the failure count below.
+		$fixed = 0;
+
 		if ( $fix ) {
 			$table_failed = array_filter( $results['checks'], fn( $c ) => 'Buffer table exists' === $c['label'] && 'fail' === $c['status'] );
 			$cron_failed  = array_filter( $results['checks'], fn( $c ) => 'Cron scheduled' === $c['label'] && 'fail' === $c['status'] );
 
 			if ( $table_failed ) {
-				Database::create_table();
-				WP_CLI::log( WP_CLI::colorize( "  %C\u{2192} Fixed: created table%n" ) );
+				if ( Database::create_table() ) {
+					$fixed++;
+					WP_CLI::log( WP_CLI::colorize( "  %C\u{2192} Fixed: created table%n" ) );
+				} else {
+					WP_CLI::log( WP_CLI::colorize( "  %R\u{2717}%n Table could not be created." ) );
+				}
 			}
 
 			if ( $cron_failed ) {
-				wp_schedule_event( time(), 'mai_analytics_15min', 'mai_analytics_cron_sync' );
-				WP_CLI::log( WP_CLI::colorize( "  %C\u{2192} Fixed: rescheduled cron%n" ) );
+				// Anything but true means the event wasn't saved.
+				if ( true === wp_schedule_event( time(), 'mai_analytics_15min', 'mai_analytics_cron_sync' ) ) {
+					$fixed++;
+					WP_CLI::log( WP_CLI::colorize( "  %C\u{2192} Fixed: rescheduled cron%n" ) );
+				} else {
+					WP_CLI::log( WP_CLI::colorize( "  %R\u{2717}%n Cron could not be rescheduled." ) );
+				}
 			}
 		}
 
 		WP_CLI::log( '' );
-		$summary = sprintf( '%d passed, %d failed, %d warnings out of %d checks', $results['pass'], $results['fail'], $results['warn'], $results['total'] );
+		$failed  = $results['fail'] - $fixed;
+		$summary = sprintf( '%d passed, %d failed, %d warnings out of %d checks', $results['pass'], $failed, $results['warn'], $results['total'] );
 
-		if ( $results['fail'] > 0 ) {
-			WP_CLI::error( $summary, false );
+		if ( $fixed ) {
+			$summary .= sprintf( ' (%d fixed)', $fixed );
+		}
+
+		if ( $failed > 0 ) {
+			// Exits with code 1. Passing false as the second argument would not
+			// exit at all (WP-CLI 2.12.0, php/class-wp-cli.php:907-924).
+			WP_CLI::error( $summary );
 		} elseif ( $results['warn'] > 0 ) {
 			WP_CLI::warning( $summary );
 		} else {
@@ -200,7 +219,7 @@ class CLI {
 
 		if ( 'self_hosted' === $data_source ) {
 			WP_CLI::log( 'Running buffer sync...' );
-			Sync::sync();
+			$not_run = Sync::sync();
 		} else {
 			// Warn-and-exit (not error-and-exit) when the breaker is fresh:
 			// `WP_CLI::warning` keeps exit code 0 so monitoring wrappers
@@ -220,7 +239,12 @@ class CLI {
 			}
 
 			WP_CLI::log( sprintf( 'Running provider sync (%s)...', $data_source ) );
-			ProviderSync::sync( $force );
+			$not_run = ProviderSync::sync( $force );
+		}
+
+		// A sync that did not run never says complete. Each exits with code 1.
+		if ( $not_run ) {
+			WP_CLI::error( self::sync_not_run_message( $not_run ) );
 		}
 
 		if ( $verbose ) {
@@ -404,7 +428,7 @@ class CLI {
 	 * : Max views per post (randomized 1 to this value). Default: 200.
 	 *
 	 * [--days=<count>]
-	 * : Spread views across this many days. Default: 7.
+	 * : Spread views across this many days. Default: 30.
 	 *
 	 * [--include-terms]
 	 * : Also seed views for terms on the selected posts.
@@ -504,9 +528,32 @@ class CLI {
 		update_option( 'mai_analytics_synced', 0 );
 		delete_transient( 'mai_analytics_syncing' );
 
-		Sync::sync();
+		$not_run = Sync::sync();
+
+		if ( $not_run ) {
+			WP_CLI::error( 'The views were seeded, but ' . lcfirst( self::sync_not_run_message( $not_run ) ) );
+		}
 
 		WP_CLI::success( 'Seed complete. Run `wp mai-analytics stats` to see results.' );
+	}
+
+	/**
+	 * Says why a sync did not run.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param ErrorCode $code What Sync::sync() or ProviderSync::sync() returned.
+	 *
+	 * @return string
+	 */
+	private static function sync_not_run_message( ErrorCode $code ): string {
+		return match ( $code ) {
+			ErrorCode::Busy                  => 'A sync is already running. Try again in a few minutes.',
+			ErrorCode::DatabaseError         => 'The sync could not read the buffer table, so nothing was changed. The log has the database error.',
+			ErrorCode::ProviderUnavailable   => 'The provider is not available. Run "wp mai-analytics health" for details.',
+			ErrorCode::ProviderRequestFailed => 'A recent provider error is still in its backoff window. Pass --force to bypass.',
+			default                          => 'The sync did not run.',
+		};
 	}
 
 	/**

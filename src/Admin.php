@@ -356,7 +356,7 @@ class Admin {
 			<p style="margin:0.5em 0;">
 				<strong><?php esc_html_e( 'Provider error:', 'mai-analytics' ); ?></strong>
 				<?php echo esc_html( $err['message'] ); ?>
-				<em style="opacity:.7;">— <?php echo esc_html( $age ); ?></em>
+				<em style="opacity:.7;">(<?php echo esc_html( $age ); ?>)</em>
 			</p>
 			<button type="button" class="button button-small mai-analytics-provider-error__dismiss"><?php esc_html_e( 'Dismiss', 'mai-analytics' ); ?></button>
 		</div>
@@ -461,6 +461,11 @@ class Admin {
 				<span class="mai-analytics-card__value">…</span>
 				<span class="mai-analytics-card__label"><?php echo esc_html( $trending_labels[ $subtab ] ); ?></span>
 			</div>
+		</div>
+
+		<!-- Shown by the dashboard script only when the filters request fails. -->
+		<div id="mai-analytics-filters-error" class="notice notice-error inline" hidden>
+			<p><?php esc_html_e( 'Could not load the filters. Reload the page to try again.', 'mai-analytics' ); ?></p>
 		</div>
 
 		<!-- Filters. Rendered from the URL, so a linked view shows its filters on first paint. -->

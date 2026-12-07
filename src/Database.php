@@ -8,6 +8,55 @@ class Database {
 	public const DB_VERSION_OPTION = 'mai_analytics_db_version';
 
 	/**
+	 * Transient set for an hour after the table could not be created, so a
+	 * broken database is not hit with dbDelta() on every page load.
+	 *
+	 * @since 1.4.0
+	 */
+	public const RETRY_TRANSIENT = 'mai_analytics_db_retry';
+
+	/**
+	 * Transient set for an hour after an old table could not be copied or
+	 * renamed, so the migration is not retried on every page load.
+	 *
+	 * @since 1.4.0
+	 */
+	public const MIGRATE_RETRY_TRANSIENT = 'mai_analytics_migrate_retry';
+
+	/**
+	 * Older names of the buffer table, without the prefix, that
+	 * maybe_migrate_old_table() moves into the current one: the Mai Views era
+	 * and early Mai Analytics dev installs.
+	 *
+	 * @since 1.4.0
+	 */
+	public const LEGACY_TABLES = [ 'mai_views_buffer', 'mai_analytics_views' ];
+
+	/**
+	 * Finds an older table still waiting to be moved into the current one.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return string|null The prefixed table name, or null when none is left.
+	 */
+	public static function unmoved_legacy_table(): ?string {
+		if ( get_option( 'mai_analytics_table_migrated' ) ) {
+			return null;
+		}
+
+		global $wpdb;
+
+		foreach ( self::LEGACY_TABLES as $name ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->prefix . $name ) ) ) {
+				return $wpdb->prefix . $name;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Gets the full table name with prefix.
 	 *
 	 * @return string The prefixed database table name.
@@ -18,11 +67,36 @@ class Database {
 	}
 
 	/**
+	 * Checks whether the buffer table exists.
+	 *
+	 * Uses the same `SHOW TABLES LIKE` as maybe_migrate_old_table(). Neither
+	 * passes the name through esc_like(), so `_` matches any character, which is
+	 * harmless for this name. A test's `query` filter matches the plain name.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return bool
+	 */
+	public static function table_exists(): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', self::get_table_name() ) );
+	}
+
+	/**
 	 * Creates the buffer table using dbDelta for safe schema migrations.
 	 *
-	 * @return void
+	 * Records the db version only when the table exists afterwards and none of
+	 * dbDelta()'s queries failed. Otherwise it logs an error and sets
+	 * RETRY_TRANSIENT for an hour. A failed DESCRIBE doesn't count, since
+	 * dbDelta() runs one before it creates a missing table.
+	 *
+	 * @since 1.4.0 Returns whether the table is in place and up to date.
+	 *
+	 * @return bool True when the table exists and every dbDelta() query worked.
 	 */
-	public static function create_table(): void {
+	public static function create_table(): bool {
 		global $wpdb;
 
 		$table   = self::get_table_name();
@@ -41,13 +115,64 @@ class Database {
 		) $charset;";
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		// dbDelta() runs several queries and reports none of their errors, and
+		// last_error only holds the last one. wpdb adds every failed query to
+		// this global, even with errors suppressed (wp-includes/class-wpdb.php,
+		// print_error()), so read the entries dbDelta() added.
+		global $EZSQL_ERROR;
+
+		$errors_before = is_array( $EZSQL_ERROR ) ? count( $EZSQL_ERROR ) : 0;
+
 		dbDelta( $sql );
 
+		$added = is_array( $EZSQL_ERROR ) ? array_slice( $EZSQL_ERROR, $errors_before ) : [];
+
+		// dbDelta() first probes with DESCRIBE (wp-admin/includes/upgrade.php:3027),
+		// which fails on a fresh install before the CREATE that follows works.
+		$added = array_filter( $added, fn( $entry ) => ! str_starts_with( (string) ( $entry['query'] ?? '' ), 'DESCRIBE ' ) );
+
+		if ( ! self::table_exists() ) {
+			mai_analytics_logger()->error( sprintf( 'Could not create the mai_analytics_buffer table: %s. Will try again in an hour.', self::last_error_in( $added ) ?: 'no database error was reported' ) );
+			set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+
+			return false;
+		}
+
+		if ( $added ) {
+			mai_analytics_logger()->error( sprintf( 'Could not update the mai_analytics_buffer table: %s. Will try again in an hour.', self::last_error_in( $added ) ) );
+			set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+
+			return false;
+		}
+
 		update_option( self::DB_VERSION_OPTION, MAI_ANALYTICS_DB_VERSION );
+
+		// A later version bump shouldn't wait out an hour left by an earlier failure.
+		delete_transient( self::RETRY_TRANSIENT );
+
+		return true;
 	}
 
 	/**
-	 * Checks if the database needs updating and runs create_table if so.
+	 * The database's message for the last failed query in a list of wpdb errors.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param array $errors Entries from the $EZSQL_ERROR global.
+	 *
+	 * @return string The message, or '' when the list is empty.
+	 */
+	private static function last_error_in( array $errors ): string {
+		$last = end( $errors );
+
+		return $last ? (string) ( $last['error_str'] ?? '' ) : '';
+	}
+
+	/**
+	 * Runs the legacy-table migration, then create_table() when the stored db
+	 * version is behind, unless a failed attempt in the last hour set
+	 * RETRY_TRANSIENT.
 	 *
 	 * @return void
 	 */
@@ -56,9 +181,18 @@ class Database {
 
 		$installed = get_option( self::DB_VERSION_OPTION, '0' );
 
-		if ( version_compare( $installed, MAI_ANALYTICS_DB_VERSION, '<' ) ) {
-			self::create_table();
+		if ( ! version_compare( $installed, MAI_ANALYTICS_DB_VERSION, '<' ) ) {
+			return;
 		}
+
+		// A recent create failed. Wait for the retry window to pass. Read only
+		// when the version is behind, since this runs on every request and a
+		// missing transient costs a query without a persistent object cache.
+		if ( get_transient( self::RETRY_TRANSIENT ) ) {
+			return;
+		}
+
+		self::create_table();
 	}
 
 	/**
@@ -75,13 +209,17 @@ class Database {
 			return;
 		}
 
+		// A recent attempt failed. Read only while the migration is unfinished.
+		if ( get_transient( self::MIGRATE_RETRY_TRANSIENT ) ) {
+			return;
+		}
+
 		global $wpdb;
 
 		$new_table  = self::get_table_name();
-		$old_tables = [
-			$wpdb->prefix . 'mai_views_buffer',
-			$wpdb->prefix . 'mai_analytics_views',
-		];
+		$old_tables = array_map( fn( $name ) => $wpdb->prefix . $name, self::LEGACY_TABLES );
+
+		$failed = false;
 
 		foreach ( $old_tables as $old_table ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -91,30 +229,44 @@ class Database {
 				continue;
 			}
 
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$new_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $new_table ) );
-
-			if ( $new_exists ) {
+			if ( self::table_exists() ) {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 				$wpdb->query( "INSERT INTO `$new_table` SELECT * FROM `$old_table`" );
+
+				// Keep the old table when the copy failed, so no views are lost.
+				if ( $wpdb->last_error ) {
+					mai_analytics_logger()->error( sprintf( 'Could not copy %s into %s: %s. The old table was kept, and the copy will be tried again in an hour.', $old_table, $new_table, $wpdb->last_error ) );
+					$failed = true;
+					continue;
+				}
+
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 				$wpdb->query( "DROP TABLE `$old_table`" );
 			} else {
+				// Both names are built from the table prefix, like the copy above.
+				// prepare()'s %i would need WordPress 6.2.
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$wpdb->query(
-					$wpdb->prepare(
-						'RENAME TABLE %i TO %i',
-						$old_table,
-						$new_table
-					)
-				);
+				$wpdb->query( "RENAME TABLE `$old_table` TO `$new_table`" );
+
+				if ( $wpdb->last_error ) {
+					mai_analytics_logger()->error( sprintf( 'Could not rename %s to %s: %s. It will be tried again in an hour.', $old_table, $new_table, $wpdb->last_error ) );
+					$failed = true;
+				}
 			}
 		}
 
-		// Migrate DB version from the Mai Views era.
+		// Try again in an hour rather than marking it done.
+		if ( $failed ) {
+			set_transient( self::MIGRATE_RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+
+			return;
+		}
+
+		// Copy the Mai Views-era version only when the table exists. Otherwise
+		// create_table() records the current version itself.
 		$old_version = get_option( 'mai_views_db_version', '' );
 
-		if ( $old_version ) {
+		if ( $old_version && self::table_exists() ) {
 			update_option( self::DB_VERSION_OPTION, $old_version );
 			delete_option( 'mai_views_db_version' );
 		}
@@ -154,14 +306,17 @@ class Database {
 	 * Uses the existing (object_id, object_type, viewed_at) index for fast lookups.
 	 * Sites with persistent object cache get a cache-first check for even faster dedup.
 	 *
+	 * @since 1.4.0 Takes `$object_key`, since every post type archive row has object_id 0.
+	 *
 	 * @param int    $object_id   The object ID.
 	 * @param string $object_type The object type.
 	 * @param int    $last_sync   Unix timestamp of the last provider sync.
+	 * @param string $object_key  The post type name for an archive, or '' for anything else.
 	 *
 	 * @return bool True if the object already has a buffer row since last sync.
 	 */
-	public static function is_queued( int $object_id, string $object_type, int $last_sync ): bool {
-		$cache_key = "mai_analytics_queued_{$object_type}_{$object_id}";
+	public static function is_queued( int $object_id, string $object_type, int $last_sync, string $object_key = '' ): bool {
+		$cache_key = "mai_analytics_queued_{$object_type}_{$object_id}_{$object_key}";
 
 		if ( wp_using_ext_object_cache() && wp_cache_get( $cache_key, 'mai-analytics' ) ) {
 			return true;
@@ -173,9 +328,10 @@ class Database {
 		$since     = $last_sync ? gmdate( 'Y-m-d H:i:s', $last_sync ) : '1970-01-01 00:00:00';
 		$exists    = (bool) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT 1 FROM $table WHERE object_id = %d AND object_type = %s AND viewed_at > %s LIMIT 1",
+				"SELECT 1 FROM $table WHERE object_id = %d AND object_type = %s AND object_key = %s AND viewed_at > %s LIMIT 1",
 				$object_id,
 				$object_type,
+				$object_key,
 				$since
 			)
 		);
