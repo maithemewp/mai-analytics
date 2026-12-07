@@ -9,9 +9,9 @@ Updated: 2026-12-07 by Claude (Opus 5.5): released 1.4.0.
 - Branches (`origin` is GitHub maithemewp/mai-analytics):
   - **`develop`:** the main checkout `~/Plugins/mai-analytics`, which the shared production-copy site loads.
   - **`main`:** a2a6e4b, Release 1.4.0.
-  - **`feat/e2e`, `fix/provider-unreached`, `fix/sync-meta-read`:** merged and released. They can be deleted when convenient.
+  - **`feat/e2e`, `fix/provider-unreached`:** merged and released. `fix/sync-meta-read` is merged, released and deleted.
   - **`settings`** and **`trending`:** old 2023 branches. Leave them alone.
-- Worktree `~/Plugins/_wip/analytics-release-1.4.0` (branch `fix/sync-meta-read`, dev vendor installed) can be removed.
+- The packaging fix (`.gitattributes` export-ignore for the agent and working files) is on develop, unreleased. It is packaging only, so it can wait for the next real release.
 
 ## Next
 1. Mai Publisher takes 1.4.0 only together with plugin-update-checker 6 (1.3.7 requires `^5.0`, 1.4.0 requires `^6`). That update is on Mai Publisher's develop only. Its releases are David's.
