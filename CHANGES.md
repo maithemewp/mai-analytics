@@ -1,8 +1,9 @@
 # Changelog
 
-## 1.4.3 (TBD)
+## 1.4.3 (12/8/26)
 
 * Changed: Removed the `wp mai-analytics update-bots` command. It could not run in a released copy. The bot list still updates with each release.
+* Changed: Updated the bot list from Matomo's device-detector.
 * Changed: [Developers] Installed copies now leave out the PHPStan config files, using the fleet exclusion list in `.gitattributes` and `.distignore`.
 
 ## 1.4.2 (12/8/26)
