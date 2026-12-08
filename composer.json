@@ -24,7 +24,9 @@
     "require-dev": {
         "phpunit/phpunit": "^9.6",
         "yoast/phpunit-polyfills": "^4",
-        "bizbudding/deployable-guard": "^1"
+        "bizbudding/deployable-guard": "^1",
+        "phpstan/phpstan": "^2.4",
+        "php-stubs/wordpress-stubs": "^7.1"
     },
     "config": {
         "platform": {
@@ -47,6 +49,7 @@
         ],
         "post-update-cmd": [
             "@install-git-hooks"
-        ]
+        ],
+        "stan": "phpstan analyse --memory-limit=1G"
     }
 }
