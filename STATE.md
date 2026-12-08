@@ -3,7 +3,7 @@ Updated: 2026-12-08 by Claude (Opus 5.5): trending grids refresh with the sync.
 
 ## Now
 - **Branch `grid-cache-lifetime`** (worktree `~/Plugins/mai-analytics-grid-cache-lifetime`, from develop at 686a1ff) adds `MaiGrid::cache_lifetime()` on Mai Engine's `mai_query_cache_ttl`. Mai Post Grids set to Trending get the sync's real interval (900 s by default) as their soft lifetime instead of 4 hours, on Mai Engine 2.41.0 and later. Spec `docs/specs/2026-12-08-grid-cache-lifetime.md`, plan `docs/plans/2026-12-08-grid-cache-lifetime.md`. `CHANGES.md` has a `## 1.4.2 (TBD)` line. The version is still 1.4.1.
-- Merged into develop on 2026-12-08 with Mike's yes.
+- Merged into develop on 2026-12-08 with Mike's yes. Merging into develop no longer needs a coordinator grant.
 - **1.4.1 is released.** `main` is at 775c8ee, tag `v1.4.1`. Sites update from `main`. No GitHub Releases; this plugin is on the tag-only model.
 - develop carries PHPStan level 5 with a baseline (142 errors), and the WordPress 7.2 test fix (`metadata_exists()` checks).
 - Mai Publisher bundles this plugin through Composer. Its releases are David's.
@@ -11,7 +11,7 @@ Updated: 2026-12-08 by Claude (Opus 5.5): trending grids refresh with the sync.
 
 ## Next
 1. Remove the `grid-cache-lifetime` worktree and branch once nothing else needs them.
-2. Mai Engine's query cache fix (TODO.md "Later") waits on Mike's go to the mai-engine session. Until it lands, a trending grid without deferred excludes is often rebuilt with the old order, so this change shows little benefit there. The change is harmless meanwhile.
+2. Mai Engine's fix for rebuilt grids keeping their old order is on its develop (fd478653f), due in 2.42.0-beta.4. Checked by hand on a local test site on 2026-12-08: with it, a rebuilt trending grid shows the new order. Sites need that Mai Engine version before this change pays off for grids without deferred excludes.
 3. Mike decides how `wp mai-analytics update-bots` and the fleet exclusion list fit together (see Blocked).
 
 ## Blocked / waiting on
@@ -27,7 +27,7 @@ Updated: 2026-12-08 by Claude (Opus 5.5): trending grids refresh with the sync.
 
 ## Gotchas
 - Mai Engine's grid cache stores nothing under `SCRIPT_DEBUG` (mai-cache `can_cache()`), so a by-hand grid check on a local site needs it off for the test.
-- Until Mai Engine's fix, a grid cache hit on a grid without deferred excludes leaves its served list in core's `post-queries` cache, so the next rebuild during the page reads the old order back (TODO.md). To check a lifetime, read the stored entry (`w` and `s` in the transient), not the page order.
+- Before Mai Engine fd478653f, a grid cache hit on a grid without deferred excludes left its served list in core's `post-queries` cache, so the next rebuild read the old order back. On an older Mai Engine, check a lifetime by reading the stored entry (`w` and `s` in the transient), not the page order.
 - PHPUnit 10 and later can't run WordPress's test library. Stay on 9.6.
 - To assert a meta row was never written, use `metadata_exists()`: `mai_views` and its siblings are registered with a default of `0`.
 - `vendor/composer/installed.php` is committed on purpose: mai-package-loader reads it. After a dev install, run `composer install --no-dev` and revert root-reference-only changes there.
