@@ -6,7 +6,7 @@
  * and regenerates data/bot-patterns.php.
  *
  * Run manually:   php bin/update-bot-patterns.php
- * Via composer:    composer update (runs automatically)
+ * Via composer:   composer update-bots, and automatically on composer update
  *
  * Compares the remote file's ETag/hash against the last known hash
  * stored in data/.bot-patterns-hash to skip unnecessary updates.

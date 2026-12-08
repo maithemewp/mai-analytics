@@ -50,6 +50,7 @@ When work is waiting on Mike, end the turn with the `wrap_up` tool carrying one 
 
 - The changelog is `CHANGES.md`: `## X.Y.Z (M/D/YY)` and bulleted `* Added:` / `* Changed:` / `* Fixed:` entries.
 - The version lives in two places in `mai-analytics.php`: the header and `MAI_ANALYTICS_VERSION`.
+- Before every release, run `composer update-bots` and commit `data/bot-patterns.php` if it changed. It also runs on every `composer update` (Mike, 2026-12-08).
 - Point releases only, and only when asked. Suggest one when it is the obvious next step. Tags are `vX.Y.Z`, and the plugin updater ships from `main`.
 - After each release, update Mai Publisher's bundled copy on its `develop` (Mike, 2026-12-08). David doesn't. Use a fresh worktree from `origin/develop`, run `composer update maithemewp/mai-analytics` then `composer install --no-dev`, and push to its `develop`. Never its `main` or tags.
 - Feature branches may be pushed without asking (Mike's rule, through mai-coordinator, 2026-11-18). Never push, merge into or tag `main` without Mike's yes, and no tag questions until the whole stack passes its tests.
