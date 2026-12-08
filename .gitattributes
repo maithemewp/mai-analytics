@@ -19,10 +19,13 @@
 /vendor/doctrine/instantiator  export-ignore
 /vendor/yoast                  export-ignore
 /vendor/phpstan                export-ignore
+/vendor/php-stubs              export-ignore
 /phpunit.xml                   export-ignore
 /phpunit.xml.dist              export-ignore
 /phpcs.xml                     export-ignore
 /phpcs.xml.dist                export-ignore
+/phpstan.neon.dist             export-ignore
+/phpstan-baseline.neon         export-ignore
 /.phpunit.result.cache         export-ignore
 /.phpunit.cache                export-ignore
 /.editorconfig                 export-ignore
@@ -30,8 +33,10 @@
 /.githooks                     export-ignore
 /STATE.md                      export-ignore
 /TODO.md                       export-ignore
+/HANDOFF.md                    export-ignore
 /AGENTS.md                     export-ignore
 /CLAUDE.md                     export-ignore
 /docs                          export-ignore
+/src/js                        export-ignore
 /.agents                       export-ignore
 /.claude                       export-ignore
