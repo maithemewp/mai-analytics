@@ -5,6 +5,14 @@ namespace Mai\Analytics;
 class MaiGrid {
 
 	/**
+	 * The trending grid lifetime in seconds when the sync isn't scheduled.
+	 * It is 15 minutes, the sync's own schedule (`src/Cron.php`, `add_schedule()`).
+	 *
+	 * @since 1.4.2
+	 */
+	private const FALLBACK_LIFETIME = 900;
+
+	/**
 	 * Registers ACF field modifications and query filters for Mai Grid integration.
 	 */
 	public function __construct() {
@@ -25,6 +33,9 @@ class MaiGrid {
 		// Query modifications (priority 30, after Mai Trending Post at 20).
 		add_filter( 'mai_post_grid_query_args', [ $this, 'handle_query' ], 30, 2 );
 		add_filter( 'mai_term_grid_query_args', [ $this, 'handle_query' ], 30, 2 );
+
+		// Mai Engine's grid cache: trending grids refresh with the sync.
+		add_filter( 'mai_query_cache_ttl', [ $this, 'cache_lifetime' ], 10, 2 );
 	}
 
 	/**
@@ -140,5 +151,86 @@ class MaiGrid {
 		}
 
 		return $query_args;
+	}
+
+	/**
+	 * Shortens the cache lifetime of Mai Post Grids set to Trending to the sync interval.
+	 *
+	 * Mai Engine keeps a grid's list of posts for this many seconds before it rebuilds it.
+	 * Its cache doesn't watch meta, so without this a trending grid keeps its order for
+	 * up to 4 hours after a sync changes `mai_trending`. Views-sorted grids keep their
+	 * lifetime. Only Mai Engine 2.41.0 and later, where the value is a soft lifetime and an
+	 * old entry is still served while it is rebuilt. On 2.40.0 it is the entry's expiry.
+	 *
+	 * @since 1.4.2
+	 *
+	 * @param mixed $ttl        The lifetime in seconds. 0 or less means no soft deadline.
+	 * @param mixed $query_vars The grid's WP_Query vars.
+	 *
+	 * @return int The lifetime in seconds.
+	 */
+	public function cache_lifetime( mixed $ttl, mixed $query_vars ): int {
+		$ttl = (int) $ttl;
+
+		if ( ! is_array( $query_vars ) || 'mai_trending' !== ( $query_vars['meta_key'] ?? '' ) ) {
+			return $ttl;
+		}
+
+		if ( 'disabled' === Settings::get( 'data_source' ) ) {
+			return $ttl;
+		}
+
+		$version = $this->engine_version();
+
+		if ( null === $version || ! version_compare( $version, '2.41.0', '>=' ) ) {
+			return $ttl;
+		}
+
+		$interval = $this->sync_interval();
+
+		return $ttl < 1 ? $interval : min( $ttl, $interval );
+	}
+
+	/**
+	 * Gets the interval the sync runs on, in seconds.
+	 *
+	 * Follows core's order in `wp_reschedule_event()`: the schedule's registered interval,
+	 * then the interval saved on the event, then the 15-minute fallback when no sync is
+	 * scheduled.
+	 *
+	 * @since 1.4.2
+	 *
+	 * @return int The interval in seconds.
+	 */
+	private function sync_interval(): int {
+		$event = wp_get_scheduled_event( 'mai_analytics_cron_sync' );
+
+		if ( ! is_object( $event ) ) {
+			return self::FALLBACK_LIFETIME;
+		}
+
+		$interval  = 0;
+		$schedules = wp_get_schedules();
+
+		if ( is_string( $event->schedule ) && isset( $schedules[ $event->schedule ]['interval'] ) ) {
+			$interval = (int) $schedules[ $event->schedule ]['interval'];
+		}
+
+		if ( $interval < 1 && isset( $event->interval ) ) {
+			$interval = (int) $event->interval;
+		}
+
+		return $interval >= 1 ? $interval : self::FALLBACK_LIFETIME;
+	}
+
+	/**
+	 * Gets the running Mai Engine version.
+	 *
+	 * @since 1.4.2
+	 *
+	 * @return string|null The version, or null when Mai Engine isn't active.
+	 */
+	protected function engine_version(): ?string {
+		return function_exists( 'mai_get_version' ) ? (string) mai_get_version() : null;
 	}
 }
