@@ -10,7 +10,7 @@ Updated: 2026-12-08 by Claude (Opus 5.5): trending grids refresh with the sync.
 - Branches (`origin` is GitHub maithemewp/mai-analytics): `develop` is the main checkout the shared production-copy site loads; `main` is 775c8ee; `settings` and `trending` are old 2023 branches, leave them alone.
 
 ## Next
-1. Mai Engine's fix for rebuilt grids keeping their old order is on its develop (fd478653f), due in 2.42.0-beta.4. Checked by hand on a local test site on 2026-12-08 against 87344be43: a rebuilt trending grid shows the new order, and a fresh grid cache hit runs no trending query. Sites need that Mai Engine version before this change pays off for grids without deferred excludes.
+1. Mai Engine's fix for rebuilt grids keeping their old order shipped in 2.42.0-beta.4 (fd478653f, release commit 5508658cd). Checked by hand on a local test site on 2026-12-08 against 87344be43: a rebuilt trending grid shows the new order, and a fresh grid cache hit runs no trending query. Sites need that Mai Engine version before this change pays off for grids without deferred excludes.
 2. The remote branch `origin/grid-cache-lifetime` is merged and can be deleted.
 3. Mike decides how `wp mai-analytics update-bots` and the fleet exclusion list fit together (see Blocked).
 
