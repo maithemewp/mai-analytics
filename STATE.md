@@ -1,16 +1,16 @@
 # State
-Updated: 2026-12-08 by Claude (Opus 5.5): 1.4.2 is released; develop has the update-bots removal and the fleet exclusion files.
+Updated: 2026-12-08 by Claude (Opus 5.5): 1.4.3 is released.
 
 ## Now
-- **1.4.2 is released.** `main` is at c4442ad, tag `v1.4.2`, and develop has the tag merged back. Sites update from `main`. No GitHub Releases; this plugin is on the tag-only model.
+- **1.4.3 is released.** `main` is at 11a0d4f, tag `v1.4.3`, and develop has the tag merged back. It removes `wp mai-analytics update-bots`, ships the fleet `.distignore` and `.gitattributes`, and refreshes the bot list, which now also refreshes on every `composer update`.
+- **No Mai Query Loop code in this plugin** until Mai Query Loop is in use and released (Mike, 2026-12-08). It was merged to develop and reverted (5c017c4); the work sits on the `query-loop-orders` branch. To bring it back later, revert 5c017c4 first. Sites update from `main`. No GitHub Releases; this plugin is on the tag-only model.
 - 1.4.2 adds `MaiGrid::cache_lifetime()` on Mai Engine's `mai_query_cache_ttl`: Mai Post Grids set to Trending get the sync's real interval (900 s by default) as their soft lifetime instead of 4 hours, on Mai Engine 2.41.0 and later. Spec `docs/specs/2026-12-08-grid-cache-lifetime.md`, plan `docs/plans/2026-12-08-grid-cache-lifetime.md`. It also carries PHPStan level 5 with a baseline (142 errors, 137 on develop since) and the WordPress 7.2 test fix, both dev-only.
-- **Mai Publisher** bundles this plugin through Composer (`^1.2`, from tags). Its develop has mai-analytics 1.4.2 (f406bf7, 2026-12-08). We update its bundled copy on its develop; never touch its `main` or tags, which are David's.
-- Branches (`origin` is GitHub maithemewp/mai-analytics): `develop` is the main checkout; `main` is c4442ad; `settings` and `trending` are old 2023 branches, leave them alone.
+- **Mai Publisher** bundles this plugin through Composer (`^1.2`, from tags). Its develop has mai-analytics 1.4.3 (8ec1ef2, 2026-12-08). We update its bundled copy on its develop; never touch its `main` or tags, which are David's.
+- Branches (`origin` is GitHub maithemewp/mai-analytics): `develop` is the main checkout; `main` is 11a0d4f; `settings` and `trending` are old 2023 branches, leave them alone.
 
 ## Next
 1. Mai Engine's fix for rebuilt grids keeping their old order shipped in 2.42.0-beta.4 (fd478653f, release commit 5508658cd). Checked by hand on a local test site on 2026-12-08 against 87344be43: a rebuilt trending grid shows the new order, and a fresh grid cache hit runs no trending query. Sites need that Mai Engine version before this change pays off for grids without deferred excludes.
-2. 1.4.3 is ready to release when Mike asks: it removes `wp mai-analytics update-bots` and ships the fleet `.distignore` and `.gitattributes`. Update Mai Publisher's bundled copy on its develop afterwards.
-3. Held fleet conventions, Mike's call: PHP lives in `src/`, not the fleet's `inc/classes/`, and the suite stays on PHPUnit 9.6, not 10 (see Gotchas).
+2. Held fleet conventions, Mike's call: PHP lives in `src/`, not the fleet's `inc/classes/`, and the suite stays on PHPUnit 9.6, not 10 (see Gotchas).
 
 ## Blocked / waiting on
 - Nothing.
