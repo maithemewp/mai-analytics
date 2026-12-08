@@ -18,7 +18,6 @@ class CLI {
 		WP_CLI::add_command( 'mai-analytics prune-trending', [ $this, 'prune_trending' ] );
 		WP_CLI::add_command( 'mai-analytics seed',          [ $this, 'seed' ] );
 		WP_CLI::add_command( 'mai-analytics reset',         [ $this, 'reset' ] );
-		WP_CLI::add_command( 'mai-analytics update-bots',   [ $this, 'update_bots' ] );
 		WP_CLI::add_command( 'mai-analytics warm',          [ $this, 'warm' ] );
 	}
 
@@ -732,37 +731,6 @@ class CLI {
 			: sprintf( 'Warm complete. Updated %d objects.', $total_updated );
 
 		WP_CLI::success( $summary );
-	}
-
-	/**
-	 * Fetch the latest bot patterns from Matomo's device-detector.
-	 *
-	 * Runs the same script that composer post-update-cmd triggers.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     wp mai-analytics update-bots
-	 *
-	 * @param array $args       Positional arguments (unused).
-	 * @param array $assoc_args Associative arguments (unused).
-	 *
-	 * @return void
-	 */
-	public function update_bots( array $args, array $assoc_args ): void {
-		$script = MAI_ANALYTICS_PLUGIN_DIR . 'bin/update-bot-patterns.php';
-
-		if ( ! file_exists( $script ) ) {
-			WP_CLI::error( 'bin/update-bot-patterns.php not found.' );
-		}
-
-		WP_CLI::log( 'Updating bot patterns from Matomo device-detector...' );
-
-		// Capture output from the script.
-		ob_start();
-		include $script;
-		$output = ob_get_clean();
-
-		WP_CLI::log( trim( $output ) );
 	}
 
 	/**

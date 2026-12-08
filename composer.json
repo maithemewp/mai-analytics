@@ -48,7 +48,8 @@
             "@install-git-hooks"
         ],
         "post-update-cmd": [
-            "@install-git-hooks"
+            "@install-git-hooks",
+            "@update-bots"
         ],
         "stan": "phpstan analyse --memory-limit=1G"
     }

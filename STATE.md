@@ -1,21 +1,19 @@
 # State
-Updated: 2026-12-08 by Claude (Opus 5.5): trending grids refresh with the sync.
+Updated: 2026-12-08 by Claude (Opus 5.5): 1.4.2 is released; develop has the update-bots removal and the fleet exclusion files.
 
 ## Now
-- **develop** (from branch `grid-cache-lifetime`, now removed locally) adds `MaiGrid::cache_lifetime()` on Mai Engine's `mai_query_cache_ttl`. Mai Post Grids set to Trending get the sync's real interval (900 s by default) as their soft lifetime instead of 4 hours, on Mai Engine 2.41.0 and later. Spec `docs/specs/2026-12-08-grid-cache-lifetime.md`, plan `docs/plans/2026-12-08-grid-cache-lifetime.md`. `CHANGES.md` has a `## 1.4.2 (TBD)` line. The version is still 1.4.1.
-- Merged into develop on 2026-12-08 with Mike's yes. Merging into develop no longer needs a coordinator grant.
-- **1.4.1 is released.** `main` is at 775c8ee, tag `v1.4.1`. Sites update from `main`. No GitHub Releases; this plugin is on the tag-only model.
-- develop carries PHPStan level 5 with a baseline (142 errors), and the WordPress 7.2 test fix (`metadata_exists()` checks).
-- Mai Publisher bundles this plugin through Composer. Its releases are David's.
-- Branches (`origin` is GitHub maithemewp/mai-analytics): `develop` is the main checkout the shared production-copy site loads; `main` is 775c8ee; `settings` and `trending` are old 2023 branches, leave them alone.
+- **1.4.2 is released.** `main` is at c4442ad, tag `v1.4.2`, and develop has the tag merged back. Sites update from `main`. No GitHub Releases; this plugin is on the tag-only model.
+- 1.4.2 adds `MaiGrid::cache_lifetime()` on Mai Engine's `mai_query_cache_ttl`: Mai Post Grids set to Trending get the sync's real interval (900 s by default) as their soft lifetime instead of 4 hours, on Mai Engine 2.41.0 and later. Spec `docs/specs/2026-12-08-grid-cache-lifetime.md`, plan `docs/plans/2026-12-08-grid-cache-lifetime.md`. It also carries PHPStan level 5 with a baseline (142 errors, 137 on develop since) and the WordPress 7.2 test fix, both dev-only.
+- **Mai Publisher** bundles this plugin through Composer (`^1.2`, from tags). Its develop has mai-analytics 1.4.2 (f406bf7, 2026-12-08). We update its bundled copy on its develop; never touch its `main` or tags, which are David's.
+- Branches (`origin` is GitHub maithemewp/mai-analytics): `develop` is the main checkout; `main` is c4442ad; `settings` and `trending` are old 2023 branches, leave them alone.
 
 ## Next
 1. Mai Engine's fix for rebuilt grids keeping their old order shipped in 2.42.0-beta.4 (fd478653f, release commit 5508658cd). Checked by hand on a local test site on 2026-12-08 against 87344be43: a rebuilt trending grid shows the new order, and a fresh grid cache hit runs no trending query. Sites need that Mai Engine version before this change pays off for grids without deferred excludes.
-2. The remote branch `origin/grid-cache-lifetime` is merged and can be deleted.
-3. Mike decides how `wp mai-analytics update-bots` and the fleet exclusion list fit together (see Blocked).
+2. 1.4.3 is ready to release when Mike asks: it removes `wp mai-analytics update-bots` and ships the fleet `.distignore` and `.gitattributes`. Update Mai Publisher's bundled copy on its develop afterwards.
+3. Held fleet conventions, Mike's call: PHP lives in `src/`, not the fleet's `inc/classes/`, and the suite stays on PHPUnit 9.6, not 10 (see Gotchas).
 
 ## Blocked / waiting on
-- **`.distignore` and `.gitattributes` are held, not copied from the fleet source.** `wp mai-analytics update-bots` (`src/CLI.php:752`) includes `bin/update-bot-patterns.php`, which both lists already exclude, so the command fails on every installed copy. The PHPStan files ship in installed copies until this is settled.
+- Nothing.
 
 ## Verify
 - Suite in a throwaway copy after a dev `composer install`: `WP_TESTS_DIR=<tests lib> vendor/bin/phpunit -c phpunit.xml.dist`, and again with `WP_MULTISITE=1`. 393 tests, 1171 assertions in both modes on 2026-12-08 (branch `grid-cache-lifetime`).
