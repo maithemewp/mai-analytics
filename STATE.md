@@ -3,14 +3,14 @@ Updated: 2026-12-08 by Claude (Opus 5.5): trending grids refresh with the sync.
 
 ## Now
 - **Branch `grid-cache-lifetime`** (worktree `~/Plugins/mai-analytics-grid-cache-lifetime`, from develop at 686a1ff) adds `MaiGrid::cache_lifetime()` on Mai Engine's `mai_query_cache_ttl`. Mai Post Grids set to Trending get the sync's real interval (900 s by default) as their soft lifetime instead of 4 hours, on Mai Engine 2.41.0 and later. Spec `docs/specs/2026-12-08-grid-cache-lifetime.md`, plan `docs/plans/2026-12-08-grid-cache-lifetime.md`. `CHANGES.md` has a `## 1.4.2 (TBD)` line. The version is still 1.4.1.
-- Merging the branch into develop waits on mai-coordinator's grant (AGENTS.md, alignment pass).
+- Merged into develop on 2026-12-08 with Mike's yes.
 - **1.4.1 is released.** `main` is at 775c8ee, tag `v1.4.1`. Sites update from `main`. No GitHub Releases; this plugin is on the tag-only model.
 - develop carries PHPStan level 5 with a baseline (142 errors), and the WordPress 7.2 test fix (`metadata_exists()` checks).
 - Mai Publisher bundles this plugin through Composer. Its releases are David's.
 - Branches (`origin` is GitHub maithemewp/mai-analytics): `develop` is the main checkout the shared production-copy site loads; `main` is 775c8ee; `settings` and `trending` are old 2023 branches, leave them alone.
 
 ## Next
-1. Merge `grid-cache-lifetime` into develop once mai-coordinator grants it, then remove the worktree.
+1. Remove the `grid-cache-lifetime` worktree and branch once nothing else needs them.
 2. Mai Engine's query cache fix (TODO.md "Later") waits on Mike's go to the mai-engine session. Until it lands, a trending grid without deferred excludes is often rebuilt with the old order, so this change shows little benefit there. The change is harmless meanwhile.
 3. Mike decides how `wp mai-analytics update-bots` and the fleet exclusion list fit together (see Blocked).
 

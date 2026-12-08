@@ -51,7 +51,7 @@ When work is waiting on Mike, end the turn with the `wrap_up` tool carrying one 
 - The changelog is `CHANGES.md`: `## X.Y.Z (M/D/YY)` and bulleted `* Added:` / `* Changed:` / `* Fixed:` entries.
 - The version lives in two places in `mai-analytics.php`: the header and `MAI_ANALYTICS_VERSION`.
 - Point releases only, and only when asked. Tags are `vX.Y.Z`, and the plugin updater ships from `main`.
-- Feature branches may be pushed without asking (Mike's rule, through mai-coordinator, 2026-11-18). Never push, merge into or tag `main` without Mike's yes, and no tag questions until the whole stack passes its tests. While the alignment pass runs, merging into `develop` needs mai-coordinator's grant, because the shared production-copy site loads it.
+- Feature branches may be pushed without asking (Mike's rule, through mai-coordinator, 2026-11-18). Never push, merge into or tag `main` without Mike's yes, and no tag questions until the whole stack passes its tests.
 
 ## Shared test site
 
