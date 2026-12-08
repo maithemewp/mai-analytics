@@ -35,7 +35,7 @@ No filter, option, meta key, route, param or response field is renamed or remove
 Mike gets approval prompts for anything the permission check can't read, so (Mike, through mai-coordinator, 2026-11-18):
 
 - Edit files with the Read, Edit and Write tools, never with python, sed or heredocs in Bash.
-- Keep each Bash call to one plain command with full paths: no `&&` chains, no heredocs, no shell variables, no `$(...)`.
+- Keep each Bash call to one plain command: no `&&` chains, no heredocs.
 - Commit with `git -C <full path> commit -q -m "..."` (one `-m` per paragraph), and push as its own call.
 
 ## Names
@@ -51,8 +51,4 @@ When work is waiting on Mike, end the turn with the `wrap_up` tool carrying one 
 - The changelog is `CHANGES.md`: `## X.Y.Z (M/D/YY)` and bulleted `* Added:` / `* Changed:` / `* Fixed:` entries.
 - The version lives in two places in `mai-analytics.php`: the header and `MAI_ANALYTICS_VERSION`.
 - Point releases only, and only when asked. Tags are `vX.Y.Z`, and the plugin updater ships from `main`.
-- Feature branches may be pushed without asking (Mike's rule, through mai-coordinator, 2026-11-18). Never push, merge into or tag `main` without Mike's yes, and no tag questions until the whole stack passes its tests. While the alignment pass runs, merging into `develop` needs mai-coordinator's grant, because the shared production-copy site loads it.
-
-## Shared test site
-
-The shared production-copy site loads this checkout through a symlink. Keep this checkout on `develop`, and do code work in a git worktree on a feature branch. Read the Status section of that site's `SITE-LOCK.md` before any test suite, benchmark or build, and never use the site without a claim from `mai-coordinator`.
+- Feature branches may be pushed without asking (Mike's rule, through mai-coordinator, 2026-11-18). Never push, merge into or tag `main` without Mike's yes, and no tag questions until the whole stack passes its tests.

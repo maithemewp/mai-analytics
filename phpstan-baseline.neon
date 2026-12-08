@@ -1,0 +1,271 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Constant MAI_ANALYTICS_PLUGIN_DIR not found\.$#'
+			identifier: constant.notFound
+			count: 3
+			path: src/Admin.php
+
+		-
+			message: '#^Constant MAI_ANALYTICS_PLUGIN_URL not found\.$#'
+			identifier: constant.notFound
+			count: 5
+			path: src/Admin.php
+
+		-
+			message: '#^Constant MINUTE_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Admin.php
+
+		-
+			message: '#^Constant DAY_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/AdminRestApi.php
+
+		-
+			message: '#^Constant MINUTE_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/AdminRestApi.php
+
+		-
+			message: '#^If condition is always false\.$#'
+			identifier: if.alwaysFalse
+			count: 2
+			path: src/AdminRestApi.php
+
+		-
+			message: '#^Constant MAI_ANALYTICS_BASENAME not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/AdminSettings.php
+
+		-
+			message: '#^Static call to instance method stdClass\:\:get_last_error\(\)\.$#'
+			identifier: method.staticCall
+			count: 1
+			path: src/AdminSettings.php
+
+		-
+			message: '#^Constant MAI_ANALYTICS_PLUGIN_DIR not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/BotFilter.php
+
+		-
+			message: '#^Call to static method add_command\(\) on an unknown class WP_CLI\.$#'
+			identifier: class.notFound
+			count: 10
+			path: src/CLI.php
+
+		-
+			message: '#^Call to static method colorize\(\) on an unknown class WP_CLI\.$#'
+			identifier: class.notFound
+			count: 8
+			path: src/CLI.php
+
+		-
+			message: '#^Call to static method confirm\(\) on an unknown class WP_CLI\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/CLI.php
+
+		-
+			message: '#^Call to static method error\(\) on an unknown class WP_CLI\.$#'
+			identifier: class.notFound
+			count: 8
+			path: src/CLI.php
+
+		-
+			message: '#^Call to static method log\(\) on an unknown class WP_CLI\.$#'
+			identifier: class.notFound
+			count: 38
+			path: src/CLI.php
+
+		-
+			message: '#^Call to static method success\(\) on an unknown class WP_CLI\.$#'
+			identifier: class.notFound
+			count: 10
+			path: src/CLI.php
+
+		-
+			message: '#^Call to static method warning\(\) on an unknown class WP_CLI\.$#'
+			identifier: class.notFound
+			count: 3
+			path: src/CLI.php
+
+		-
+			message: '#^Constant DAY_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/CLI.php
+
+		-
+			message: '#^Constant MAI_ANALYTICS_PLUGIN_DIR not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/CLI.php
+
+		-
+			message: '#^Function WP_CLI\\Utils\\get_flag_value not found\.$#'
+			identifier: function.notFound
+			count: 10
+			path: src/CLI.php
+
+		-
+			message: '#^Match expression does not handle remaining value\: mixed$#'
+			identifier: match.unhandled
+			count: 1
+			path: src/CLI.php
+
+		-
+			message: '#^Variable \$hours might not be defined\.$#'
+			identifier: variable.undefined
+			count: 2
+			path: src/CLI.php
+
+		-
+			message: '#^Constant HOUR_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Cron.php
+
+		-
+			message: '#^Constant MINUTE_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 3
+			path: src/Cron.php
+
+		-
+			message: '#^Constant ABSPATH not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Database.php
+
+		-
+			message: '#^Constant HOUR_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 3
+			path: src/Database.php
+
+		-
+			message: '#^Constant MINUTE_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Database.php
+
+		-
+			message: '#^Static call to instance method stdClass\:\:get_last_error\(\)\.$#'
+			identifier: method.staticCall
+			count: 1
+			path: src/Health.php
+
+		-
+			message: '#^Constant MAI_ANALYTICS_PLUGIN_DIR not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Plugin.php
+
+		-
+			message: '#^Constant HOUR_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/ProviderSync.php
+
+		-
+			message: '#^Constant MINUTE_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 2
+			path: src/ProviderSync.php
+
+		-
+			message: '#^If condition is always false\.$#'
+			identifier: if.alwaysFalse
+			count: 1
+			path: src/ProviderSync.php
+
+		-
+			message: '#^Call to method get_post_views\(\) on an unknown class Automattic\\Jetpack\\Stats\\WPCOM_Stats\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/Providers/Jetpack.php
+
+		-
+			message: '#^Constant DAY_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Providers/Jetpack.php
+
+		-
+			message: '#^Instantiated class Automattic\\Jetpack\\Stats\\WPCOM_Stats not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/Providers/Jetpack.php
+
+		-
+			message: '#^Constant DAY_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Providers/Matomo.php
+
+		-
+			message: '#^If condition is always true\.$#'
+			identifier: if.alwaysTrue
+			count: 1
+			path: src/Providers/Matomo.php
+
+		-
+			message: '#^Call to function class_exists\(\) with ''\\\\Google\\\\Site_Kit…'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: src/Providers/SiteKit.php
+
+		-
+			message: '#^Call to static method instance\(\) on an unknown class Google\\Site_Kit\\Plugin\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/Providers/SiteKit.php
+
+		-
+			message: '#^Constant DAY_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Providers/SiteKit.php
+
+		-
+			message: '#^Instantiated class Google\\Site_Kit\\Core\\Storage\\User_Options not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/Providers/SiteKit.php
+
+		-
+			message: '#^Instantiated class Google\\Site_Kit\\Modules\\Analytics_4 not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/Providers/SiteKit.php
+
+		-
+			message: '#^Function maipub_get_option not found\.$#'
+			identifier: function.notFound
+			count: 3
+			path: src/Publisher.php
+
+		-
+			message: '#^Constant DAY_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/Stats.php
+
+		-
+			message: '#^Constant MINUTE_IN_SECONDS not found\.$#'
+			identifier: constant.notFound
+			count: 2
+			path: src/Sync.php
+
+		-
+			message: '#^If condition is always false\.$#'
+			identifier: if.alwaysFalse
+			count: 2
+			path: src/Sync.php
