@@ -52,7 +52,3 @@ When work is waiting on Mike, end the turn with the `wrap_up` tool carrying one 
 - The version lives in two places in `mai-analytics.php`: the header and `MAI_ANALYTICS_VERSION`.
 - Point releases only, and only when asked. Tags are `vX.Y.Z`, and the plugin updater ships from `main`.
 - Feature branches may be pushed without asking (Mike's rule, through mai-coordinator, 2026-11-18). Never push, merge into or tag `main` without Mike's yes, and no tag questions until the whole stack passes its tests.
-
-## Shared test site
-
-The shared production-copy site loads this checkout through a symlink. Keep this checkout on `develop`, and do code work in a git worktree on a feature branch. Read the Status section of that site's `SITE-LOCK.md` before any test suite, benchmark or build, and never use the site without a claim from `mai-coordinator`.
