@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 (TBD)
+
+* Changed: Mai Post Grids set to Trending now refresh after each sync instead of every 4 hours, with Mai Engine 2.41.0 or later.
+
 ## 1.4.1 (12/7/26)
 
 * Changed: [Developers] Updated mai-logger to 0.2.1.
