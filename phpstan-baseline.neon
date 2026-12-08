@@ -57,7 +57,7 @@ parameters:
 		-
 			message: '#^Call to static method add_command\(\) on an unknown class WP_CLI\.$#'
 			identifier: class.notFound
-			count: 10
+			count: 9
 			path: src/CLI.php
 
 		-
@@ -75,13 +75,13 @@ parameters:
 		-
 			message: '#^Call to static method error\(\) on an unknown class WP_CLI\.$#'
 			identifier: class.notFound
-			count: 8
+			count: 7
 			path: src/CLI.php
 
 		-
 			message: '#^Call to static method log\(\) on an unknown class WP_CLI\.$#'
 			identifier: class.notFound
-			count: 38
+			count: 36
 			path: src/CLI.php
 
 		-
@@ -98,12 +98,6 @@ parameters:
 
 		-
 			message: '#^Constant DAY_IN_SECONDS not found\.$#'
-			identifier: constant.notFound
-			count: 1
-			path: src/CLI.php
-
-		-
-			message: '#^Constant MAI_ANALYTICS_PLUGIN_DIR not found\.$#'
 			identifier: constant.notFound
 			count: 1
 			path: src/CLI.php

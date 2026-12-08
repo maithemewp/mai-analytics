@@ -42,9 +42,8 @@
  * Not covered here: uninstall.php (it would delete the site's own
  * mai_analytics options and table; tests/test-uninstall.php covers it), Site
  * Kit and Jetpack (they need a connected account; the unit tests cover them),
- * `wp mai-analytics seed` (it picks random real posts), `update-bots` (it
- * fetches from GitHub) and the REST warm route in provider mode (it walks every
- * post on the site). Each prints a SKIP line, which is never counted as a pass.
+ * `wp mai-analytics seed` (it picks random real posts) and the REST warm route
+ * in provider mode (it walks every post on the site). Each prints a SKIP line, which is never counted as a pass.
  *
  * One run per site at a time. The saved rows go in a marker file in
  * ~/.cache/mai-analytics-e2e, named from the site's WordPress folder, and it
@@ -1642,7 +1641,6 @@ SCENARIOS.cli = async () => {
 	equal( "and deletes A's views", metaOf( 'post', a.id ).mai_views, null );
 
 	skip( 'seed is not run: it picks random real posts' );
-	skip( 'update-bots is not run: it fetches from GitHub' );
 };
 
 SCENARIOS[ 'provider-sync' ] = async () => {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.3 (TBD)
+
+* Changed: Removed the `wp mai-analytics update-bots` command. It could not run in a released copy. The bot list still updates with each release.
+* Changed: [Developers] Installed copies now leave out the PHPStan config files, using the fleet exclusion list in `.gitattributes` and `.distignore`.
+
 ## 1.4.2 (12/8/26)
 
 * Changed: Mai Post Grids set to Trending now refresh after each sync instead of every 4 hours, with Mai Engine 2.41.0 or later.

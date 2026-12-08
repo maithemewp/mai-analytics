@@ -164,13 +164,9 @@ wp mai-analytics reset           # Prompts for confirmation
 wp mai-analytics reset --yes     # Skip confirmation
 ```
 
-### `wp mai-analytics update-bots`
+### Bot patterns
 
-Fetch the latest bot user-agent patterns from Matomo's device-detector repository. Same script that runs on `composer update`.
-
-```
-wp mai-analytics update-bots
-```
+The bot user-agent list in `data/bot-patterns.php` comes from Matomo's device-detector repository. It is refreshed in development, not on sites: `composer update` runs `bin/update-bot-patterns.php`, and `composer update-bots` runs it alone. Commit the new file and it ships with the next release.
 
 ## Filters
 
@@ -376,5 +372,5 @@ Not covered end to end:
 
 - **Site Kit and Jetpack.** They need a connected Google or WordPress.com account. Only the unit tests cover them, so these are a known gap.
 - **Uninstall.** It deletes the site's own options and table, so only `tests/test-uninstall.php` covers it.
-- **`wp mai-analytics seed`**, which writes views on random real posts, and **`update-bots`**, which fetches from GitHub.
+- **`wp mai-analytics seed`**, which writes views on random real posts.
 - **The REST warm route in provider mode**, which walks every post on the site. `wp mai-analytics warm --ids` is covered instead.
