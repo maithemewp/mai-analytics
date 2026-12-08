@@ -5,7 +5,8 @@ namespace Mai\Analytics;
 class MaiGrid {
 
 	/**
-	 * The trending grid lifetime in seconds when the sync isn't scheduled.
+	 * The trending grid lifetime in seconds when the sync's interval can't be found,
+	 * such as when it isn't scheduled.
 	 * It is 15 minutes, the sync's own schedule (`src/Cron.php`, `add_schedule()`).
 	 *
 	 * @since 1.4.2
@@ -195,8 +196,8 @@ class MaiGrid {
 	 * Gets the interval the sync runs on, in seconds.
 	 *
 	 * Follows core's order in `wp_reschedule_event()`: the schedule's registered interval,
-	 * then the interval saved on the event, then the 15-minute fallback when no sync is
-	 * scheduled.
+	 * then the interval saved on the event, then the 15-minute fallback when neither gives
+	 * one or no sync is scheduled.
 	 *
 	 * @since 1.4.2
 	 *

@@ -3,6 +3,14 @@
 use Mai\Analytics\Cron;
 use Mai\Analytics\MaiGrid;
 
+// Mai Engine isn't loaded here. This stands in for its mai_get_version(), and gives
+// the version a test puts in $GLOBALS['mai_test_engine_version'], or '' when unset.
+if ( ! function_exists( 'mai_get_version' ) ) {
+	function mai_get_version() {
+		return $GLOBALS['mai_test_engine_version'] ?? '';
+	}
+}
+
 /**
  * MaiGrid with the Mai Engine version set by the test, since Mai Engine isn't loaded here.
  */
@@ -30,6 +38,7 @@ class Test_Grid extends WP_UnitTestCase {
 	}
 
 	public function tearDown(): void {
+		unset( $GLOBALS['mai_test_engine_version'] );
 		delete_option( 'mai_analytics_settings' );
 		wp_clear_scheduled_hook( 'mai_analytics_cron_sync' );
 		parent::tearDown();
@@ -151,6 +160,27 @@ class Test_Grid extends WP_UnitTestCase {
 	public function test_lifetime_casts_its_input(): void {
 		$this->assertSame( 900, $this->lifetime->cache_lifetime( '14400', [ 'meta_key' => 'mai_trending' ] ) );
 		$this->assertSame( 14400, $this->lifetime->cache_lifetime( 14400, 'not an array' ) );
+	}
+
+	public function test_lifetime_reads_mai_engine_version(): void {
+		$grid = new MaiGrid();
+		$vars = [ 'meta_key' => 'mai_trending' ];
+
+		$GLOBALS['mai_test_engine_version'] = '2.41.0';
+		$this->assertSame( 900, $grid->cache_lifetime( 14400, $vars ) );
+
+		$GLOBALS['mai_test_engine_version'] = '2.40.0';
+		$this->assertSame( 14400, $grid->cache_lifetime( 14400, $vars ) );
+	}
+
+	public function test_lifetime_matches_the_query_handle_query_builds(): void {
+		$GLOBALS['mai_test_engine_version'] = '2.41.0';
+
+		$trending = $this->grid->handle_query( [ 'post_type' => [ 'post' ] ], [ 'query_by' => 'trending' ] );
+		$views    = $this->grid->handle_query( [ 'post_type' => [ 'post' ] ], [ 'orderby' => 'views' ] );
+
+		$this->assertSame( 900, apply_filters( 'mai_query_cache_ttl', 14400, $trending ) );
+		$this->assertSame( 14400, apply_filters( 'mai_query_cache_ttl', 14400, $views ) );
 	}
 
 	public function test_lifetime_filter_registered(): void {
