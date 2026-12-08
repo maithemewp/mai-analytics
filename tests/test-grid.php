@@ -196,60 +196,6 @@ class Test_Grid extends WP_UnitTestCase {
 		$this->assertSame( 2, $wp_filter['mai_query_cache_ttl']->callbacks[10][ $id ]['accepted_args'] );
 	}
 
-	public function test_loop_order_args_views_follows_the_direction(): void {
-		$this->assertSame(
-			[
-				'meta_key' => 'mai_views',
-				'orderby'  => [ 'meta_value_num' => 'DESC' ],
-			],
-			MaiGrid::loop_order_args( [], 'mai_views', 'desc' )
-		);
-
-		$this->assertSame(
-			[
-				'meta_key' => 'mai_views',
-				'orderby'  => [ 'meta_value_num' => 'ASC' ],
-			],
-			MaiGrid::loop_order_args( [], 'mai_views', 'asc' )
-		);
-	}
-
-	public function test_loop_order_args_trending_is_always_descending(): void {
-		$this->assertSame(
-			[
-				'meta_key' => 'mai_trending',
-				'orderby'  => [ 'meta_value_num' => 'DESC' ],
-			],
-			MaiGrid::loop_order_args( [], 'mai_trending', 'desc', true )
-		);
-
-		$this->assertSame(
-			[
-				'meta_key' => 'mai_trending',
-				'orderby'  => [ 'meta_value_num' => 'DESC' ],
-			],
-			MaiGrid::loop_order_args( [], 'mai_trending', 'asc', true )
-		);
-	}
-
-	public function test_loop_order_args_keeps_other_args(): void {
-		$args = MaiGrid::loop_order_args( [ 'post_type' => 'post', 'orderby' => [ 'date' => 'DESC' ] ], 'mai_views', 'asc' );
-
-		$this->assertSame( 'post', $args['post_type'] );
-		$this->assertSame( [ 'meta_value_num' => 'ASC' ], $args['orderby'] );
-	}
-
-	public function test_registers_on_the_query_loop_init_hook(): void {
-		$this->assertNotFalse( has_action( 'mai_query_loop_init', [ $this->grid, 'register_loop_orders' ] ) );
-	}
-
-	public function test_register_loop_orders_does_nothing_without_query_loop(): void {
-		// Mai Query Loop isn't loaded here, so the guard must stop it before it touches the class.
-		$this->grid->register_loop_orders( new stdClass() );
-
-		$this->assertFalse( class_exists( 'Mai\QueryLoop\Orders\CallbackOrder' ) );
-	}
-
 	/**
 	 * Changes the sync schedule's interval, as a site could through cron_schedules.
 	 *

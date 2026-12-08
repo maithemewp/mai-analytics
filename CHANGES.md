@@ -2,7 +2,6 @@
 
 ## 1.4.3 (TBD)
 
-* Added: Views and Trending orders for Mai Query Loop.
 * Changed: Removed the `wp mai-analytics update-bots` command. It could not run in a released copy. The bot list still updates with each release.
 * Changed: [Developers] Installed copies now leave out the PHPStan config files, using the fleet exclusion list in `.gitattributes` and `.distignore`.
 
