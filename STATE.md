@@ -1,9 +1,10 @@
 # State
-Updated: 2026-12-08 by Claude (Opus 5.5): fleet "current and consistent" pass.
+Updated: 2026-12-08 by Claude (Opus 5.5): WordPress 7.2 pass.
 
 ## Now
 - **1.4.1 is released.** `main` is at 775c8ee, tag `v1.4.1` (object a535b23) is on it, and develop has the tag merged back. Sites update from `main` (`setBranch('main')`). No GitHub Releases exist, and none should: this plugin is on the tag-only model.
 - `develop` carries the fleet pass on top of 1.4.1: PHPStan at level 5 with a day-one baseline (142 errors), `phpstan/phpstan` 2.4 and `php-stubs/wordpress-stubs` 7.1 as dev tools, a `composer stan` script, the shared PHPStan workflow, and a trimmed AGENTS.md. No production dependency changed.
+- **WordPress 7.2 (2026-12-08):** the suite runs on it with no plugin change. CI already installs `latest`. Nine "nothing was written" checks in `tests/test-sync.php` and `tests/test-provider-sync.php` now use `metadata_exists()`. 7.2's test library keeps registered meta between tests (7.1's unregistered it all after each test), so `get_post_meta()` returns the registered default `0` for a missing row, as it does on a real site. php-stubs/wordpress-stubs has no 7.2 release yet (newest v7.1.2).
 - `composer.json` pins `config.platform.php` to `8.1`, the plugin's floor (fleet decision 1A-a).
 - Every dependency is at its latest except PHPUnit, which stops at 9.6 (see Gotchas).
 - Mai Publisher bundles this plugin through Composer. Its releases are David's.
@@ -22,7 +23,7 @@ Updated: 2026-12-08 by Claude (Opus 5.5): fleet "current and consistent" pass.
 ## Verify
 - `zsh ~/Plugins/.agents/audit.sh mai-analytics` prints the plugin name, the PHPUnit 10 major (blocked, see Gotchas), and the drifted `.distignore` and `.gitattributes` (held, see above).
 - Before any suite or e2e, read the Status section of the shared production-copy site's `SITE-LOCK.md` (find it with `ls ~/Herd/*/SITE-LOCK.md`). A claim on that site needs Mike's grant.
-- Run the suite in a throwaway copy after a dev `composer install`: `WP_TESTS_DIR=<tests lib> vendor/bin/phpunit -c phpunit.xml.dist`, and again with `WP_MULTISITE=1`. 379 tests, 1148 assertions in both modes on 2026-12-08.
+- Run the suite in a throwaway copy after a dev `composer install`: `WP_TESTS_DIR=<tests lib> vendor/bin/phpunit -c phpunit.xml.dist`, and again with `WP_MULTISITE=1`. 379 tests, 1148 assertions in both modes on 2026-12-08, and again on WordPress 7.2 (PHP 8.2 and 8.4, single site).
 - `bin/install-wp-tests.sh wp_maianalytics_tests root '' localhost latest true` installs the test library under `$TMPDIR`, not `/tmp`.
 - The e2e, under a claim only: point the site's plugin link at the worktree, run `MAI_AUTH_SITE_OK=1 node bin/e2e.js --base https://<site>.test --wp <wordpress path>`, then point the link back at `~/Plugins/mai-analytics`.
 - PHPStan: `zsh ~/Plugins/.agents/stan-baseline.sh mai-analytics check` runs it in a throwaway copy.
@@ -31,6 +32,7 @@ Updated: 2026-12-08 by Claude (Opus 5.5): fleet "current and consistent" pass.
 
 ## Gotchas
 - PHPUnit 10 and later can't run WordPress's test library: `abstract-testcase.php` calls `PHPUnit\Util\Test::parseTestMethodAnnotations()`. Stay on 9.6.
+- To assert a meta row was never written, use `metadata_exists()`. `mai_views` and its siblings are registered with a default of `0`, so `get_post_meta()` never returns `''` for them.
 - `vendor/composer/installed.php` is committed on purpose: mai-package-loader reads it.
 - `bin/update-bot-patterns.php` calls `exit( 0 )` when its fetch fails, which ends `wp mai-analytics update-bots` with no WP-CLI message. It also writes into `data/`, which a plugin update replaces.
 - The tracker is off on a non-production site. The e2e turns it on with a must-use file, only for requests carrying its run's cookie.

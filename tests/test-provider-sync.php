@@ -1084,7 +1084,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $asked );
 		$this->assertSame( [ [ 'post', $post_id, '' ] ], ProviderSync::unreached_objects() );
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views_web', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views_web' ) );
 
 		$failing = false;
 		Sync::clear_provider_error();
@@ -1160,7 +1160,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 		$this->assertSame( [], $asked, 'Nothing was asked of the provider.' );
 		$this->assertSame( $previous, (int) get_option( 'mai_analytics_provider_last_sync' ) );
 		$this->assertSame( [ [ 'post', $listed, '' ] ], ProviderSync::unreached_objects() );
-		$this->assertSame( '', get_post_meta( $queued, 'mai_views_web', true ) );
+		$this->assertFalse( metadata_exists( 'post', $queued, 'mai_views_web' ) );
 	}
 
 	/**
@@ -1328,13 +1328,13 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 		$this->with_failing_buffer_query( $marker, fn() => ProviderSync::sync() );
 
 		$this->assertSame( $previous, (int) get_option( 'mai_analytics_provider_last_sync' ) );
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views_app', true ) );
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views_web', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views_app' ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views_web' ) );
 
 		// The lock stays for a while, so a retry right away does nothing.
 		$this->assertNotFalse( get_transient( 'mai_analytics_provider_syncing' ) );
 		ProviderSync::sync();
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views_app', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views_app' ) );
 
 		delete_transient( 'mai_analytics_provider_syncing' );
 		ProviderSync::sync();
@@ -1409,7 +1409,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 		$this->assertSame( 10, (int) get_post_meta( $post_id, 'mai_views_web', true ) );
 
 		// Its trending is stale, so it isn't stamped as synced, and warm still picks it up.
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views_synced_at', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views_synced_at' ) );
 
 		$updated = 0;
 
@@ -1420,7 +1420,7 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 		} );
 
 		$this->assertSame( '50', get_post_meta( $post_id, 'mai_trending', true ) );
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views_synced_at', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views_synced_at' ) );
 		$this->assertSame( 0, $updated );
 	}
 

@@ -71,13 +71,13 @@ class Test_Sync extends WP_UnitTestCase {
 		$wpdb->suppress_errors( $suppressed );
 
 		$this->assertSame( $previous, (int) get_option( 'mai_analytics_synced' ) );
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views' ) );
 		$this->assertSame( '7', get_post_meta( $post_id, 'mai_trending', true ) );
 		$this->assertSame( [ 'post' => 4 ], get_option( 'mai_analytics_post_type_trending' ) );
 
 		// The lock stays until it expires, so a retry right away does nothing.
 		Sync::sync();
-		$this->assertSame( '', get_post_meta( $post_id, 'mai_views', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'mai_views' ) );
 
 		delete_transient( 'mai_analytics_syncing' );
 		Sync::sync();
