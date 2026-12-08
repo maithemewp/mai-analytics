@@ -2,6 +2,7 @@
 Updated: 2026-12-08 by Claude (Opus 5.5): 1.4.2 is released; develop has the update-bots removal and the fleet exclusion files.
 
 ## Now
+- **Branch `query-loop-orders` (not merged):** `MaiGrid` registers "Views" (`mai-analytics/views`) and "Trending" (`mai-analytics/trending`) orders with Mai Query Loop on `mai_query_loop_init`, args from `MaiGrid::loop_order_args()`. 398 tests in both modes, PHPStan clean. Unreleased, no version change.
 - **1.4.2 is released.** `main` is at c4442ad, tag `v1.4.2`, and develop has the tag merged back. Sites update from `main`. No GitHub Releases; this plugin is on the tag-only model.
 - 1.4.2 adds `MaiGrid::cache_lifetime()` on Mai Engine's `mai_query_cache_ttl`: Mai Post Grids set to Trending get the sync's real interval (900 s by default) as their soft lifetime instead of 4 hours, on Mai Engine 2.41.0 and later. Spec `docs/specs/2026-12-08-grid-cache-lifetime.md`, plan `docs/plans/2026-12-08-grid-cache-lifetime.md`. It also carries PHPStan level 5 with a baseline (142 errors, 137 on develop since) and the WordPress 7.2 test fix, both dev-only.
 - **Mai Publisher** bundles this plugin through Composer (`^1.2`, from tags). Its develop has mai-analytics 1.4.2 (f406bf7, 2026-12-08). We update its bundled copy on its develop; never touch its `main` or tags, which are David's.

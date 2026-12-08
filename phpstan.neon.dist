@@ -3,6 +3,9 @@ includes:
 
 parameters:
     level: 5
+    # Mai Query Loop is an optional plugin and isn't installed here, so its classes aren't found.
+    ignoreErrors:
+        - '#Mai\\QueryLoop\\#'
     paths:
         - mai-analytics.php
         - uninstall.php

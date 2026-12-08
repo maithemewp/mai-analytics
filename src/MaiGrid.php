@@ -37,6 +37,64 @@ class MaiGrid {
 
 		// Mai Engine's grid cache: trending grids refresh with the sync.
 		add_filter( 'mai_query_cache_ttl', [ $this, 'cache_lifetime' ], 10, 2 );
+
+		// Mai Query Loop's orders, for converted grids sorted by views or trending.
+		add_action( 'mai_query_loop_init', [ $this, 'register_loop_orders' ] );
+	}
+
+	/**
+	 * Registers the Views and Trending orders with Mai Query Loop.
+	 *
+	 * Runs on `mai_query_loop_init`, which is after `init`, so the labels translate then.
+	 *
+	 * @since TBD
+	 *
+	 * @param \Mai\QueryLoop\Registries $registries Mai Query Loop's filter types and orders.
+	 *
+	 * @return void
+	 */
+	public function register_loop_orders( $registries ): void {
+		if ( ! class_exists( 'Mai\QueryLoop\Orders\CallbackOrder' ) ) {
+			return;
+		}
+
+		$registries->orders()->register(
+			new \Mai\QueryLoop\Orders\CallbackOrder(
+				key: 'mai-analytics/views',
+				label: __( 'Views', 'mai-analytics' ),
+				apply: fn( array $args, \Mai\QueryLoop\Order $order, \Mai\QueryLoop\Context $context ): array => self::loop_order_args( $args, 'mai_views', $order->direction ),
+			)
+		);
+
+		$registries->orders()->register(
+			new \Mai\QueryLoop\Orders\CallbackOrder(
+				key: 'mai-analytics/trending',
+				label: __( 'Trending', 'mai-analytics' ),
+				apply: fn( array $args, \Mai\QueryLoop\Order $order, \Mai\QueryLoop\Context $context ): array => self::loop_order_args( $args, 'mai_trending', $order->direction, true ),
+			)
+		);
+	}
+
+	/**
+	 * Adds the views or trending order to a Mai Query Loop's query args.
+	 *
+	 * Matches what `handle_query()` sets for Mai Post Grid. Views follows the loop's
+	 * direction. Trending is always descending, whatever the direction.
+	 *
+	 * @since TBD
+	 *
+	 * @param array  $args        The query args so far.
+	 * @param string $meta_key    The meta key to order by, `mai_views` or `mai_trending`.
+	 * @param string $direction   The loop's direction, `asc` or `desc`.
+	 * @param bool   $always_desc Whether to order descending whatever the direction.
+	 *
+	 * @return array The query args with `meta_key` and `orderby` set.
+	 */
+	public static function loop_order_args( array $args, string $meta_key, string $direction, bool $always_desc = false ): array {
+		$args['meta_key'] = $meta_key;
+		$args['orderby']  = [ 'meta_value_num' => $always_desc || 'desc' === strtolower( $direction ) ? 'DESC' : 'ASC' ];
+
+		return $args;
 	}
 
 	/**
