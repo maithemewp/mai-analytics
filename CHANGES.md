@@ -2,8 +2,8 @@
 
 ## 1.4.4 (TBD)
 
-* Fixed: A Mai Post Grid switched to Trending after being saved with Order By "Views" now sorts by trending instead of all-time views.
-* Fixed: Views counted while Jetpack, Site Kit or Matomo was disconnected or not set up are now synced once it's connected again, instead of being skipped.
+* Fixed: A Mai Post or Term Grid switched to Trending after being saved with Order By "Views" now sorts by trending instead of all-time views.
+* Fixed: Views counted while Jetpack Stats, Site Kit or Matomo was turned off or not set up are now synced once it's set up again, instead of being skipped.
 
 ## 1.4.3 (12/8/26)
 

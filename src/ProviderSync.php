@@ -96,7 +96,8 @@ class ProviderSync {
 	 *                        ErrorCode::ProviderRequestFailed when a recent
 	 *                        provider error holds it back,
 	 *                        ErrorCode::ProviderUnavailable when there is no
-	 *                        usable provider, ErrorCode::DatabaseError when a
+	 *                        usable provider (returned before taking the lock
+	 *                        or moving the boundary), ErrorCode::DatabaseError when a
 	 *                        buffer read failed and nothing was changed, or
 	 *                        null when it ran. A provider failure during the run
 	 *                        is recorded by the provider, see Sync::get_last_error().
@@ -122,7 +123,8 @@ class ProviderSync {
 		}
 
 		// Check the provider before taking the lock or moving the boundary. A run
-		// with no usable provider (Jetpack disconnected, Site Kit not set up) must
+		// with no usable provider (none selected, Jetpack or its Stats module off,
+		// Site Kit's GA4 not set up, Matomo's settings missing) must
 		// leave `mai_analytics_provider_last_sync` alone, or the views queued since
 		// the last real sync would fall behind it and never be synced, and the app
 		// views among them never counted.

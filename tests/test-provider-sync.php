@@ -374,6 +374,39 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 		$this->assertEquals( 100, (int) get_post_meta( $post_id, 'mai_views_web', true ) );
 	}
 
+	public function test_app_views_queued_during_an_outage_are_counted_once(): void {
+		$this->register_mock_provider( 100, false );
+
+		update_option( 'mai_analytics_provider_last_sync', time() - HOUR_IN_SECONDS, false );
+
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		Database::insert_view( $post_id, 'post', 'app' );
+
+		ProviderSync::sync();
+
+		remove_all_filters( 'mai_analytics_providers' );
+		$this->register_mock_provider( 100 );
+
+		ProviderSync::sync();
+
+		$this->assertSame( 1, (int) get_post_meta( $post_id, 'mai_views_app', true ) );
+
+		// A later run with no new views doesn't count it again.
+		ProviderSync::sync();
+
+		$this->assertSame( 1, (int) get_post_meta( $post_id, 'mai_views_app', true ) );
+	}
+
+	public function test_unavailable_provider_with_no_previous_sync_leaves_no_boundary(): void {
+		$this->register_mock_provider( 100, false );
+
+		delete_option( 'mai_analytics_provider_last_sync' );
+
+		ProviderSync::sync();
+
+		$this->assertFalse( get_option( 'mai_analytics_provider_last_sync' ) );
+	}
+
 	public function test_warm_chunks_objects(): void {
 		$this->register_mock_provider( 75 );
 
