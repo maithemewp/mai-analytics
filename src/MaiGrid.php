@@ -134,6 +134,9 @@ class MaiGrid {
 	/**
 	 * Modifies Mai Grid query args for views/trending ordering.
 	 *
+	 * Trending wins over Order By "Views", which the grid's settings hide once
+	 * Trending is picked.
+	 *
 	 * @param array $query_args The existing WP_Query or WP_Term_Query arguments.
 	 * @param array $args       The Mai Grid block settings.
 	 *
@@ -144,9 +147,9 @@ class MaiGrid {
 			$query_args['meta_key'] = 'mai_trending';
 			$query_args['orderby']  = 'meta_value_num';
 			$query_args['order']    = 'DESC';
-		}
-
-		if ( isset( $args['orderby'] ) && 'views' === $args['orderby'] ) {
+		} elseif ( isset( $args['orderby'] ) && 'views' === $args['orderby'] ) {
+			// Only when not Trending. A grid saved with Order By "Views" and then
+			// switched to Trending keeps the hidden `views` value in its block.
 			$query_args['meta_key'] = 'mai_views';
 			$query_args['orderby']  = 'meta_value_num';
 		}

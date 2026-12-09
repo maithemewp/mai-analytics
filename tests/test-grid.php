@@ -79,6 +79,16 @@ class Test_Grid extends WP_UnitTestCase {
 		$this->assertEquals( 'meta_value_num', $result['orderby'] );
 	}
 
+	public function test_trending_wins_over_a_hidden_views_order(): void {
+		// A grid saved with Order By "Views", then switched to Trending, keeps
+		// `orderby` => 'views' in its block even though the field is hidden.
+		$result = $this->grid->handle_query( [], [ 'query_by' => 'trending', 'orderby' => 'views' ] );
+
+		$this->assertEquals( 'mai_trending', $result['meta_key'] );
+		$this->assertEquals( 'meta_value_num', $result['orderby'] );
+		$this->assertEquals( 'DESC', $result['order'] );
+	}
+
 	public function test_query_unmodified_for_other(): void {
 		$result = $this->grid->handle_query( [ 'orderby' => 'date' ], [ 'orderby' => 'date' ] );
 

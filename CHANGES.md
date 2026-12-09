@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.4 (TBD)
+
+* Fixed: A Mai Post Grid switched to Trending after being saved with Order By "Views" now sorts by trending instead of all-time views.
+* Fixed: When Jetpack, Site Kit or Matomo can't be reached, views from that time are now synced once it's back, instead of being skipped.
+
 ## 1.4.3 (12/8/26)
 
 * Changed: Removed the `wp mai-analytics update-bots` command. It could not run in a released copy. The bot list still updates with each release.
