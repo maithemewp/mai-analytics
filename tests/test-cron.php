@@ -192,6 +192,20 @@ class Test_Cron extends WP_UnitTestCase {
 		$this->assertEquals( 0, (int) get_post_meta( $post_id, 'mai_views', true ) );
 	}
 
+	public function test_fallback_sync_schedules_a_missing_sync_event(): void {
+		update_option( 'mai_analytics_synced', time() - 2 * HOUR_IN_SECONDS );
+		wp_clear_scheduled_hook( 'mai_analytics_cron_sync' );
+
+		$urls = $this->cron_requests_from(
+			function () {
+				( new Cron() )->maybe_fallback_sync();
+				$this->assertNotFalse( wp_next_scheduled( 'mai_analytics_cron_sync' ) );
+			}
+		);
+
+		$this->assertCount( 1, $urls );
+	}
+
 	public function test_schedule_daily_prune_is_idempotent(): void {
 		wp_clear_scheduled_hook( Cron::PRUNE_HOOK );
 

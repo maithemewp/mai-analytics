@@ -2,6 +2,7 @@
 
 ## 1.4.4 (TBD)
 
+* Changed: When a sync is overdue, admin pages and view requests now start it in the background instead of running it themselves, so a long sync can't slow a page or stop partway.
 * Fixed: A Mai Post or Term Grid switched to Trending after being saved with Order By "Views" now sorts by trending instead of all-time views.
 * Fixed: Views counted while Jetpack Stats, Site Kit or Matomo was turned off or not set up are now synced once it's set up again, instead of being skipped.
 

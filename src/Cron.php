@@ -119,7 +119,8 @@ class Cron {
 	 *
 	 * A sync can take minutes (Jetpack makes one request per post), so the
 	 * fallbacks never run it inside a page or beacon request. spawn_cron() posts
-	 * to wp-cron.php without waiting for it, and works with DISABLE_WP_CRON set,
+	 * to wp-cron.php without waiting for it (unless ALTERNATE_WP_CRON is set,
+	 * which core already runs earlier in the request), and works with DISABLE_WP_CRON set,
 	 * which only stops the automatic per-page trigger. It does nothing when no
 	 * event is due: when cron is running but the last sync did nothing, as with
 	 * the provider unavailable, the next 15-minute event tries again.
@@ -129,6 +130,12 @@ class Cron {
 	 * @return void
 	 */
 	private static function spawn_overdue_sync(): void {
+		// A missing event leaves nothing to run, as on a Mai Publisher site
+		// whose bundled copy was never activated.
+		if ( ! wp_next_scheduled( 'mai_analytics_cron_sync' ) ) {
+			wp_schedule_event( time(), 'mai_analytics_15min', 'mai_analytics_cron_sync' );
+		}
+
 		spawn_cron();
 	}
 
