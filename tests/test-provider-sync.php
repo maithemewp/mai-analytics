@@ -341,6 +341,39 @@ class Test_Provider_Sync extends WP_UnitTestCase {
 		$this->assertEquals( 0, (int) get_post_meta( $post_id, 'mai_views_web', true ) );
 	}
 
+	public function test_unavailable_provider_keeps_the_sync_boundary(): void {
+		$this->register_mock_provider( 100, false );
+
+		update_option( 'mai_analytics_provider_last_sync', 1000, false );
+
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		Database::insert_view( $post_id, 'post', 'web' );
+
+		$this->assertSame( \Mai\Analytics\ErrorCode::ProviderUnavailable, ProviderSync::sync() );
+
+		// The boundary stays put, so the next run still picks up this view.
+		$this->assertSame( 1000, (int) get_option( 'mai_analytics_provider_last_sync' ) );
+		$this->assertFalse( get_transient( 'mai_analytics_provider_syncing' ) );
+	}
+
+	public function test_views_queued_during_an_outage_sync_once_the_provider_is_back(): void {
+		$this->register_mock_provider( 100, false );
+
+		update_option( 'mai_analytics_provider_last_sync', time() - HOUR_IN_SECONDS, false );
+
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		Database::insert_view( $post_id, 'post', 'web' );
+
+		ProviderSync::sync();
+
+		remove_all_filters( 'mai_analytics_providers' );
+		$this->register_mock_provider( 100 );
+
+		ProviderSync::sync();
+
+		$this->assertEquals( 100, (int) get_post_meta( $post_id, 'mai_views_web', true ) );
+	}
+
 	public function test_warm_chunks_objects(): void {
 		$this->register_mock_provider( 75 );
 

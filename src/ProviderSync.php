@@ -121,6 +121,17 @@ class ProviderSync {
 			return ErrorCode::ProviderRequestFailed;
 		}
 
+		// Check the provider before taking the lock or moving the boundary. A run
+		// with no usable provider (Jetpack disconnected, Site Kit not set up) must
+		// leave `mai_analytics_provider_last_sync` alone, or the views queued since
+		// the last real sync would fall behind it and never be synced, and the app
+		// views among them never counted.
+		$provider = self::get_provider();
+
+		if ( ! $provider || ! $provider->is_available() ) {
+			return ErrorCode::ProviderUnavailable;
+		}
+
 		set_transient( 'mai_analytics_provider_syncing', 1, 15 * MINUTE_IN_SECONDS );
 
 		// Capture both timestamps once. $last_sync is the previous boundary so
@@ -134,13 +145,6 @@ class ProviderSync {
 		$stored     = get_option( 'mai_analytics_provider_last_sync', false );
 		$last_sync  = (int) $stored;
 		update_option( 'mai_analytics_provider_last_sync', $started_at, false );
-
-		$provider = self::get_provider();
-
-		if ( ! $provider || ! $provider->is_available() ) {
-			delete_transient( 'mai_analytics_provider_syncing' );
-			return ErrorCode::ProviderUnavailable;
-		}
 
 		// Provider handles its own API auth (e.g., SiteKit binds its GA4 client to
 		// the Site Kit module owner itself, independent of the current user).
