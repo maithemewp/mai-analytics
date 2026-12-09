@@ -130,6 +130,68 @@ class Test_Cron extends WP_UnitTestCase {
 		$this->assertNotFalse( wp_next_scheduled( Cron::PRUNE_HOOK ) );
 	}
 
+	/**
+	 * Runs a fallback with a stale sync and returns the wp-cron.php requests it sent.
+	 *
+	 * @param callable $fallback The fallback to run.
+	 *
+	 * @return array The URLs of the wp-cron.php requests.
+	 */
+	private function cron_requests_from( callable $fallback ): array {
+		$urls    = [];
+		$capture = function ( $pre, $args, $url ) use ( &$urls ) {
+			if ( str_contains( $url, 'wp-cron.php' ) ) {
+				$urls[] = $url;
+			}
+			return [ 'response' => [ 'code' => 200 ], 'body' => '' ];
+		};
+
+		delete_transient( 'doing_cron' );
+		add_filter( 'pre_http_request', $capture, 10, 3 );
+
+		try {
+			$fallback();
+		} finally {
+			remove_filter( 'pre_http_request', $capture, 10 );
+			wp_clear_scheduled_hook( 'mai_analytics_cron_sync' );
+		}
+
+		return $urls;
+	}
+
+	public function test_ensure_healthy_starts_cron_instead_of_syncing_inline(): void {
+		update_option( 'mai_analytics_synced', time() - HOUR_IN_SECONDS );
+
+		$post_id = self::factory()->post->create();
+		Database::insert_view( $post_id, 'post' );
+
+		$urls = $this->cron_requests_from( fn() => ( new Cron() )->ensure_healthy() );
+
+		$this->assertCount( 1, $urls );
+		$this->assertEquals( 0, (int) get_post_meta( $post_id, 'mai_views', true ) );
+	}
+
+	public function test_ensure_healthy_leaves_cron_alone_when_sync_is_recent(): void {
+		update_option( 'mai_analytics_synced', time() );
+
+		$urls = $this->cron_requests_from( fn() => ( new Cron() )->ensure_healthy() );
+
+		$this->assertSame( [], $urls );
+	}
+
+	public function test_fallback_sync_starts_cron_instead_of_syncing(): void {
+		update_option( 'mai_analytics_synced', time() - 2 * HOUR_IN_SECONDS );
+		wp_schedule_event( time() - MINUTE_IN_SECONDS, 'mai_analytics_15min', 'mai_analytics_cron_sync' );
+
+		$post_id = self::factory()->post->create();
+		Database::insert_view( $post_id, 'post' );
+
+		$urls = $this->cron_requests_from( fn() => ( new Cron() )->maybe_fallback_sync() );
+
+		$this->assertCount( 1, $urls );
+		$this->assertEquals( 0, (int) get_post_meta( $post_id, 'mai_views', true ) );
+	}
+
 	public function test_schedule_daily_prune_is_idempotent(): void {
 		wp_clear_scheduled_hook( Cron::PRUNE_HOOK );
 
