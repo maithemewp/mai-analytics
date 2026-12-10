@@ -354,8 +354,7 @@ If `/tmp/wordpress-tests-lib` is missing, set it up first with `bin/install-wp-t
 NODE_PATH=~/node_modules node bin/e2e.js --base https://example.test --wp /path/to/wordpress
 ```
 
-It needs Node 22.19 or newer, Playwright on `NODE_PATH`, Chrome, and WP-CLI. It only runs against a local site, and only when the site's buffer table and view meta are empty. A site whose WordPress folder holds `SITE-LOCK.md` is shared, so the run refuses it unless `MAI_AUTH_SITE_OK=1` says the site was claimed first.
-
+It needs Node 22.19 or newer, Playwright on `NODE_PATH`, Chrome, and WP-CLI. It only runs against a local site, and only when the site's buffer table and view meta are empty.
 It covers:
 
 - The tracker, from a page view of a post, a category, an author and a post type archive to a buffer row. Bots, editors, private posts and attachments are not counted.

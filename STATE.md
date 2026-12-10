@@ -19,7 +19,7 @@ Updated: 2026-12-08 by Claude (Opus 5.5): 1.4.3 is released.
 - Suite in a throwaway copy after a dev `composer install`: `WP_TESTS_DIR=<tests lib> vendor/bin/phpunit -c phpunit.xml.dist`, and again with `WP_MULTISITE=1`. 393 tests, 1171 assertions in both modes on 2026-12-08 (branch `grid-cache-lifetime`).
 - `bin/install-wp-tests.sh wp_maianalytics_tests root '' localhost latest true` installs the test library under `$TMPDIR`.
 - PHPStan: `zsh ~/Plugins/.agents/stan-baseline.sh <folder under ~/Plugins> check`. Pass the worktree's folder name to check a branch; `mai-analytics` checks develop.
-- The e2e: point the site's plugin link at the worktree, run `MAI_AUTH_SITE_OK=1 node bin/e2e.js --base https://<site>.test --wp <wordpress path>`, then point it back.
+- The e2e: point the site's plugin link at the worktree, run `node bin/e2e.js --base https://<site>.test --wp <wordpress path>`, then point it back.
 - The guard: `php /tmp/dg-v1/bin/deployable-guard check --root=<repo path>` must print "OK: committed autoloader is deployable as-is."
 
 ## Gotchas
