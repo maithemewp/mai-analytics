@@ -96,7 +96,8 @@ class ProviderSync {
 	 *                        ErrorCode::ProviderRequestFailed when a recent
 	 *                        provider error holds it back,
 	 *                        ErrorCode::ProviderUnavailable when there is no
-	 *                        usable provider, ErrorCode::DatabaseError when a
+	 *                        usable provider (returned before taking the lock
+	 *                        or moving the boundary), ErrorCode::DatabaseError when a
 	 *                        buffer read failed and nothing was changed, or
 	 *                        null when it ran. A provider failure during the run
 	 *                        is recorded by the provider, see Sync::get_last_error().
@@ -121,6 +122,18 @@ class ProviderSync {
 			return ErrorCode::ProviderRequestFailed;
 		}
 
+		// Check the provider before taking the lock or moving the boundary. A run
+		// with no usable provider (none selected, Jetpack or its Stats module off,
+		// Site Kit's GA4 not set up, Matomo's settings missing) must
+		// leave `mai_analytics_provider_last_sync` alone, or the views queued since
+		// the last real sync would fall behind it and never be synced, and the app
+		// views among them never counted.
+		$provider = self::get_provider();
+
+		if ( ! $provider || ! $provider->is_available() ) {
+			return ErrorCode::ProviderUnavailable;
+		}
+
 		set_transient( 'mai_analytics_provider_syncing', 1, 15 * MINUTE_IN_SECONDS );
 
 		// Capture both timestamps once. $last_sync is the previous boundary so
@@ -134,13 +147,6 @@ class ProviderSync {
 		$stored     = get_option( 'mai_analytics_provider_last_sync', false );
 		$last_sync  = (int) $stored;
 		update_option( 'mai_analytics_provider_last_sync', $started_at, false );
-
-		$provider = self::get_provider();
-
-		if ( ! $provider || ! $provider->is_available() ) {
-			delete_transient( 'mai_analytics_provider_syncing' );
-			return ErrorCode::ProviderUnavailable;
-		}
 
 		// Provider handles its own API auth (e.g., SiteKit binds its GA4 client to
 		// the Site Kit module owner itself, independent of the current user).

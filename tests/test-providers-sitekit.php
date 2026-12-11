@@ -34,6 +34,8 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 
 		Site_Kit_Plugin::$instance = null;
 
+		$this->set_permalink_structure( '' );
+
 		parent::tearDown();
 	}
 
@@ -76,6 +78,44 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 		$provider = new SiteKit();
 
 		return $provider->get_views( [ '/post-a/' ], $windows ?? $this->windows() );
+	}
+
+	/**
+	 * Sets the /%category%/%postname%/ structure with the category rewrite tag in place.
+	 *
+	 * The tag only exists when taxonomies are registered while a structure is set, so the
+	 * structure is set, the taxonomies registered, then the structure set again.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @return void
+	 */
+	private function use_category_permalinks(): void {
+		$this->set_permalink_structure( '/%category%/%postname%/' );
+		create_initial_taxonomies();
+		$this->set_permalink_structure( '/%category%/%postname%/' );
+	}
+
+	/**
+	 * Creates a post in a category, creating the category when it doesn't exist.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @param string $slug     The post slug.
+	 * @param string $category The category slug.
+	 *
+	 * @return int The post ID.
+	 */
+	private function post_in( string $slug, string $category ): int {
+		$term = get_term_by( 'slug', $category, 'category' );
+		$id   = $term ? (int) $term->term_id : self::factory()->category->create( [ 'slug' => $category, 'name' => $category ] );
+
+		return self::factory()->post->create(
+			[
+				'post_name'     => $slug,
+				'post_category' => [ $id ],
+			]
+		);
 	}
 
 	// -----------------------------------------------------------------
@@ -359,5 +399,213 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 
 		$this->assertSame( [], $provider->get_views( [], $this->windows() ) );
 		$this->assertEmpty( Analytics_4::$calls );
+	}
+
+	// -----------------------------------------------------------------
+	// Every address a post has had
+	// -----------------------------------------------------------------
+
+	public function test_a_post_sends_one_ends_with_report_per_window(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+		$this->post_in( 'acdc-tour', 'pop-culture' );
+
+		Analytics_4::$responses = [
+			Fake_Report::from( [ '/pop-culture/acdc-tour/' => 3 ] ),
+			Fake_Report::from( [ '/music/acdc-tour' => 70, '/pop-culture/acdc-tour/' => 40, '/pop-culture/acdc-tour' => 5 ] ),
+		];
+
+		$this->assertSame(
+			[ '/pop-culture/acdc-tour/' => [ 'trending' => 3, 'all_time' => 115 ] ],
+			( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/' ], $this->windows() )
+		);
+		$this->assertCount( 2, Analytics_4::$calls );
+
+		$params = Analytics_4::$calls[0]['params'];
+
+		$this->assertSame(
+			[ 'filterType' => 'stringFilter', 'matchType' => 'ENDS_WITH', 'value' => [ '/acdc-tour', '/acdc-tour/' ] ],
+			$params['dimensionFilters']['pagePath']
+		);
+		$this->assertSame( 250000, $params['limit'] );
+		$this->assertFalse( $params['keepEmptyRows'] );
+	}
+
+	public function test_exact_report_sends_every_form_and_the_full_limit(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+
+		$this->get_views();
+
+		$params = Analytics_4::$calls[0]['params'];
+
+		$this->assertSame( [ '/post-a/', '/post-a' ], $params['dimensionFilters']['pagePath'] );
+		$this->assertSame( 250000, $params['limit'] );
+		$this->assertFalse( $params['keepEmptyRows'] );
+	}
+
+	public function test_an_encoded_slug_counts_its_decoded_address(): void {
+		global $wpdb;
+
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+
+		$id = $this->post_in( 'difference-maker', 'news' );
+		$wpdb->update( $wpdb->posts, [ 'post_name' => 'difference%e2%80%91maker' ], [ 'ID' => $id ] );
+		clean_post_cache( $id );
+
+		$path = '/news/difference%e2%80%91maker/';
+
+		Analytics_4::$responses = [
+			Fake_Report::from( [ "/news/difference\u{2011}maker/" => 4 ] ),
+			Fake_Report::from( [ "/news/difference\u{2011}maker/" => 90, $path => 1 ] ),
+		];
+
+		$this->assertSame(
+			[ $path => [ 'trending' => 4, 'all_time' => 91 ] ],
+			( new SiteKit() )->get_views( [ $path ], $this->windows() )
+		);
+	}
+
+	public function test_a_failed_ends_with_report_in_a_mixed_batch_stops_at_once(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+		$this->post_in( 'acdc-tour', 'pop-culture' );
+
+		Analytics_4::$responses = [ new WP_Error( 'boom', 'Invalid argument.' ) ];
+
+		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/', '/post-a/' ], $this->windows() ) );
+		$this->assertStringContainsString( 'Invalid argument.', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Slug report: Invalid argument. (boom)', SiteKit::get_last_error() );
+		$this->assertCount( 1, Analytics_4::$calls );
+	}
+
+	public function test_a_mixed_batch_sends_both_reports_in_order(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+		$this->post_in( 'acdc-tour', 'pop-culture' );
+
+		// Rule trending, exact trending, rule all-time, exact all-time.
+		( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/', '/post-a/' ], $this->windows() );
+
+		$this->assertCount( 4, Analytics_4::$calls );
+		$this->assertArrayHasKey( 'matchType', Analytics_4::$calls[0]['params']['dimensionFilters']['pagePath'] );
+		$this->assertSame( [ '/post-a/', '/post-a' ], Analytics_4::$calls[1]['params']['dimensionFilters']['pagePath'] );
+		$this->assertArrayHasKey( 'matchType', Analytics_4::$calls[2]['params']['dimensionFilters']['pagePath'] );
+		$this->assertSame( [ '/post-a/', '/post-a' ], Analytics_4::$calls[3]['params']['dimensionFilters']['pagePath'] );
+		$this->assertNotSame( Analytics_4::$calls[0]['params']['startDate'], Analytics_4::$calls[2]['params']['startDate'] );
+	}
+
+	public function test_a_failed_exact_report_in_a_mixed_batch_returns_null(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+		$this->post_in( 'acdc-tour', 'pop-culture' );
+
+		Analytics_4::$responses = [ Fake_Report::from( [] ), new WP_Error( 'boom', 'Invalid argument.' ) ];
+
+		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/', '/post-a/' ], $this->windows() ) );
+		$this->assertStringContainsString( 'Invalid argument.', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Exact report: Invalid argument. (boom)', SiteKit::get_last_error() );
+		$this->assertCount( 2, Analytics_4::$calls );
+	}
+
+	public function test_more_rows_than_returned_fails_the_rule_report(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+		$this->post_in( 'acdc-tour', 'pop-culture' );
+
+		Analytics_4::$responses = [ new Fake_Report( [], 5 ) ];
+
+		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/' ], $this->windows() ) );
+		$this->assertStringContainsString( 'of 5 rows', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Slug report: GA4 returned', SiteKit::get_last_error() );
+	}
+
+	public function test_more_rows_than_returned_fails_the_exact_report(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+		$this->post_in( 'acdc-tour', 'pop-culture' );
+
+		Analytics_4::$responses = [ Fake_Report::from( [] ), new Fake_Report( [], 5 ) ];
+
+		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/', '/post-a/' ], $this->windows() ) );
+		$this->assertStringContainsString( 'of 5 rows', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Exact report: GA4 returned', SiteKit::get_last_error() );
+		$this->assertCount( 2, Analytics_4::$calls );
+	}
+
+	/**
+	 * The array shape is what Site Kit returns for pagePath reports, so a high rowCount there must fail too.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @return void
+	 */
+	public function test_more_rows_than_returned_fails_an_array_shaped_response(): void {
+		$this->set_module_settings();
+
+		Analytics_4::$responses = [
+			[
+				'rowCount' => 5,
+				'rows'     => [
+					[
+						'dimensionValues' => [ [ 'value' => '/post-a/' ] ],
+						'metricValues'    => [ [ 'value' => '7' ] ],
+					],
+				],
+			],
+		];
+
+		$this->assertNull( $this->get_views() );
+		$this->assertStringContainsString( 'of 5 rows', SiteKit::get_last_error() );
+	}
+
+	/**
+	 * Sorting the paths and finding owners read the rewrite rules, so an error there is stored like a failed request.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @return void
+	 */
+	public function test_an_error_while_sorting_is_stored_with_window_context(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+
+		add_filter(
+			'url_to_postid',
+			static function (): string {
+				throw new \RuntimeException( 'boom' );
+			}
+		);
+
+		$this->assertNull( $this->get_views() );
+		$this->assertStringStartsWith( '[trending window', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'boom', SiteKit::get_last_error() );
+		$this->assertEmpty( Analytics_4::$calls );
+	}
+
+	/**
+	 * Review Focus 5: the category's address matches both the post's slug filter and the
+	 * category's exact filter, so it comes back in both reports and must count once.
+	 *
+	 * @return void
+	 */
+	public function test_an_address_in_both_reports_counts_once(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+		self::factory()->category->create( [ 'slug' => 'news', 'name' => 'news' ] );
+		$this->post_in( 'news', 'updates' );
+
+		$both  = Fake_Report::from( [ '/category/news/' => 8, '/updates/news/' => 2 ] );
+		$exact = Fake_Report::from( [ '/category/news/' => 8 ] );
+
+		Analytics_4::$responses = [ $both, $exact, $both, $exact ];
+
+		$views = ( new SiteKit() )->get_views( [ '/updates/news/', '/category/news/' ], $this->windows() );
+
+		// Keys follow the order addresses are first counted, so only the set is compared.
+		$this->assertEqualsCanonicalizing( [ '/updates/news/', '/category/news/' ], array_keys( $views ) );
+		$this->assertSame( [ 'trending' => 2, 'all_time' => 2 ], $views['/updates/news/'] );
+		$this->assertSame( [ 'trending' => 8, 'all_time' => 8 ], $views['/category/news/'] );
 	}
 }

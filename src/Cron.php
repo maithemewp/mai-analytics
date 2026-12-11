@@ -70,7 +70,7 @@ class Cron {
 		// registering the recurring PRUNE_HOOK event.
 		add_action( self::PRUNE_NOW_HOOK, [ $this, 'prune_trending' ] );
 
-		// Self-heal: re-schedule cron if deleted, force sync if stale.
+		// Self-heal: re-schedule cron if deleted, start it if sync is stale.
 		add_action( 'admin_init', [ $this, 'ensure_healthy' ] );
 	}
 
@@ -78,7 +78,9 @@ class Cron {
 	 * Verifies cron is scheduled and sync is not stale. Runs only on admin pages.
 	 *
 	 * If cron is missing, re-schedules it. If sync hasn't run in 30+ minutes
-	 * (indicating cron is not firing), forces a sync directly.
+	 * (indicating cron is not firing), starts WP-Cron in a background request.
+	 *
+	 * @since 1.4.4 Starts WP-Cron instead of syncing inside the admin request.
 	 *
 	 * @return void
 	 */
@@ -105,18 +107,45 @@ class Cron {
 		$option_key = ( 'self_hosted' === $data_source ) ? 'mai_analytics_synced' : 'mai_analytics_provider_last_sync';
 		$last_sync  = (int) get_option( $option_key, 0 );
 
-		// If sync has never run or hasn't run in 30+ minutes, force it now.
+		// If sync has never run or hasn't run in 30+ minutes, start the overdue
+		// sync event.
 		if ( ! $last_sync || ( time() - $last_sync ) > 30 * MINUTE_IN_SECONDS ) {
-			$this->maybe_sync();
+			self::spawn_overdue_sync();
 		}
 	}
 
 	/**
-	 * Checks if sync is stale and triggers it in a shutdown callback.
+	 * Runs the overdue sync event in its own background request.
+	 *
+	 * A sync can take minutes (Jetpack makes one request per post), so the
+	 * fallbacks never run it inside a page or beacon request. spawn_cron() posts
+	 * to wp-cron.php without waiting for it (unless ALTERNATE_WP_CRON is set,
+	 * which core already runs earlier in the request), and works with DISABLE_WP_CRON set,
+	 * which only stops the automatic per-page trigger. It does nothing when no
+	 * event is due: when cron is running but the last sync did nothing, as with
+	 * the provider unavailable, the next 15-minute event tries again.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @return void
+	 */
+	private static function spawn_overdue_sync(): void {
+		// A missing event leaves nothing to run, as on a Mai Publisher site
+		// whose bundled copy was never activated.
+		if ( ! wp_next_scheduled( 'mai_analytics_cron_sync' ) ) {
+			wp_schedule_event( time(), 'mai_analytics_15min', 'mai_analytics_cron_sync' );
+		}
+
+		spawn_cron();
+	}
+
+	/**
+	 * Checks if sync is stale and starts WP-Cron in a background request.
 	 *
 	 * Called from the REST view-recording endpoint as a fallback for when cron
-	 * is not firing. The beacon response is returned immediately; sync runs
-	 * after the response via shutdown. Only triggers when sync is 1+ hour stale.
+	 * is not firing. Only triggers when sync is 1+ hour stale.
+	 *
+	 * @since 1.4.4 Starts WP-Cron instead of syncing after the beacon response.
 	 *
 	 * @return void
 	 */
@@ -136,7 +165,7 @@ class Cron {
 			return;
 		}
 
-		register_shutdown_function( [ $this, 'maybe_sync' ] );
+		self::spawn_overdue_sync();
 	}
 
 	/**

@@ -37,7 +37,7 @@ Navigate to **Settings > Mai Analytics** (or **Mai Theme > Mai Analytics** when 
 
 - **Disabled:** no tracking or syncing. The dashboard shows existing data.
 - **Self-Hosted:** built-in beacon tracking with buffer table aggregation.
-- **Google Analytics (via Site Kit):** fetches pageview data from GA4. Requires the Site Kit plugin with GA4 set up.
+- **Google Analytics (via Site Kit):** fetches pageview data from GA4. Requires the Site Kit plugin with GA4 set up. A post's views are added up across every address it has had, so a post moved to another category keeps its old views.
 - **Matomo:** fetches from a self-hosted Matomo instance.
 - **Jetpack Stats:** fetches from Jetpack's built-in stats (posts only).
 
@@ -278,13 +278,15 @@ When provider calls fail, the error is captured (with a timestamp) in the `mai_a
 
 ### Sync reliability
 
-Three layers ensure sync always runs, even if WP-Cron fails:
+Three layers keep sync running when nothing triggers WP-Cron, including sites with `DISABLE_WP_CRON` set and a broken server cron:
 
 | Layer | Trigger | Stale threshold | Where it runs |
 |-------|---------|----------------|---------------|
 | WP-Cron | Every 15 min | None | Cron process |
-| Admin fallback | Dashboard visit | 30 min stale | Inline on admin_init |
-| Beacon fallback | Every view POST | 1 hour stale | Shutdown callback |
+| Admin fallback | Dashboard visit | 30 min stale | Starts WP-Cron in the background |
+| Beacon fallback | Every view POST | 1 hour stale | Starts WP-Cron in the background |
+
+The fallbacks never sync inside the request, because a provider sync can take minutes. They schedule the sync event if it is missing and call `spawn_cron()`, which requests `wp-cron.php` without waiting for it. A host that blocks the site's requests to itself stops this too, as it stops WP-Cron. The health check's "Last sync recent" line shows it.
 
 Both `Sync::sync()` and `ProviderSync::sync()` have transient-based concurrency locks that prevent stacking. The last-sync timestamp is written at the START of sync so fallback triggers don't re-fire while sync is running.
 
@@ -297,7 +299,7 @@ The queued web rows of the listed items stay in the buffer until then. They are 
 - **Page load: zero DB writes.** Cached pages serve the beacon script without PHP.
 - **Beacon POST: a viewability check and one INSERT.** No locks, no contention, no cascading writes.
 - **Meta writes: batched every 15 min.** One process, no race conditions.
-- **Sync runs outside the request lifecycle.** It runs in cron or a shutdown callback, so visitors never wait.
+- **Sync runs outside the request lifecycle.** It always runs in a WP-Cron request, so visitors and admins never wait.
 - **Trending is a COUNT, not a running total.** Fast indexed range scan on the buffer table.
 
 At 5K concurrent users all loading a page in the same second, that's 5K INSERTs. MySQL handles 10K+ simple INSERTs/sec easily. The visitors' browsers send the beacon after paint; the response is ~50 bytes of JSON.
@@ -352,8 +354,7 @@ If `/tmp/wordpress-tests-lib` is missing, set it up first with `bin/install-wp-t
 NODE_PATH=~/node_modules node bin/e2e.js --base https://example.test --wp /path/to/wordpress
 ```
 
-It needs Node 22.19 or newer, Playwright on `NODE_PATH`, Chrome, and WP-CLI. It only runs against a local site, and only when the site's buffer table and view meta are empty. A site whose WordPress folder holds `SITE-LOCK.md` is shared, so the run refuses it unless `MAI_AUTH_SITE_OK=1` says the site was claimed first.
-
+It needs Node 22.19 or newer, Playwright on `NODE_PATH`, Chrome, and WP-CLI. It only runs against a local site, and only when the site's buffer table and view meta are empty.
 It covers:
 
 - The tracker, from a page view of a post, a category, an author and a post type archive to a buffer row. Bots, editors, private posts and attachments are not counted.

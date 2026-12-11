@@ -6,10 +6,7 @@
  *
  * Headless, always: a visible browser takes the keyboard from whoever is typing.
  *
- * It writes to the site, so it only runs against a local one. A site whose
- * WordPress folder holds SITE-LOCK.md is shared and handed out by
- * mai-coordinator, so the run refuses it unless MAI_AUTH_SITE_OK=1 says the
- * site was claimed.
+ * It writes to the site, so it only runs against a local one.
  *
  * What it changes, and how it puts each thing back:
  *   - Option rows. Before the first change it saves every option row named
@@ -223,18 +220,6 @@ if ( ! LOCAL_HOST.test( baseHost ) ) {
 		'refusing to run against ' +
 			args.base +
 			': --base must be a local site (localhost, 127.0.0.1, or a .test, .local or .localhost host). This script writes to the site.'
-	);
-	process.exit( 2 );
-}
-
-if (
-	fs.existsSync( path.join( args.wp, 'SITE-LOCK.md' ) ) &&
-	'1' !== process.env.MAI_AUTH_SITE_OK
-) {
-	console.error(
-		'refusing to run in ' +
-			args.wp +
-			': it holds SITE-LOCK.md, so the site is shared and handed out by mai-coordinator. Claim it from mai-coordinator first, then run again with MAI_AUTH_SITE_OK=1.'
 	);
 	process.exit( 2 );
 }

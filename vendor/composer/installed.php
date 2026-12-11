@@ -3,7 +3,7 @@
         'name' => 'maithemewp/mai-analytics',
         'pretty_version' => 'dev-develop',
         'version' => 'dev-develop',
-        'reference' => 'f272486bbfa93a8f958be7104a139f5b29c793cc',
+        'reference' => null,
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'maithemewp/mai-analytics' => array(
             'pretty_version' => 'dev-develop',
             'version' => 'dev-develop',
-            'reference' => 'f272486bbfa93a8f958be7104a139f5b29c793cc',
+            'reference' => null,
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

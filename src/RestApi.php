@@ -165,7 +165,7 @@ class RestApi {
 			return $this->database_error();
 		}
 
-		// Fallback sync: if cron is failing, trigger sync after response.
+		// Fallback: if cron is failing, start the overdue sync in the background.
 		( new Cron() )->maybe_fallback_sync();
 
 		return new WP_REST_Response( [ 'success' => true ] );
@@ -243,7 +243,7 @@ class RestApi {
 			return $this->database_error();
 		}
 
-		// Fallback sync: if cron is failing, trigger sync after response.
+		// Fallback: if cron is failing, start the overdue sync in the background.
 		( new Cron() )->maybe_fallback_sync();
 
 		return new WP_REST_Response( [ 'success' => true ] );
