@@ -6,8 +6,11 @@ use Mai\Analytics\AddressMatcher;
 
 class Test_Address_Matcher extends WP_UnitTestCase {
 
+	private string $home = '';
+
 	public function setUp(): void {
 		parent::setUp();
+		$this->home = (string) get_option( 'home' );
 		$this->set_permalink_structure( '/%category%/%postname%/' );
 		create_initial_taxonomies();
 		$this->set_permalink_structure( '/%category%/%postname%/' );
@@ -18,6 +21,7 @@ class Test_Address_Matcher extends WP_UnitTestCase {
 	public function tearDown(): void {
 		$this->set_permalink_structure( '' );
 		_unregister_post_type( 'mai_review' );
+		update_option( 'home', $this->home );
 		parent::tearDown();
 	}
 
@@ -164,6 +168,44 @@ class Test_Address_Matcher extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( '/', $m->owner( '/' ) );
+	}
+
+	public function test_a_path_with_no_post_ignores_the_global_post() {
+		$draft = self::factory()->post->create(
+			[
+				'post_name'     => 'draft-one',
+				'post_status'   => 'draft',
+				'post_category' => [ self::factory()->category->create( [ 'slug' => 'news', 'name' => 'news' ] ) ],
+			]
+		);
+		$GLOBALS['post'] = get_post( $draft );
+
+		$m = new AddressMatcher( [ '/news/draft-one/' ] );
+		$this->assertSame( [], $m->suffixes() );
+		$this->assertSame( [ '/news/draft-one/', '/news/draft-one' ], $m->exact_forms() );
+	}
+
+	public function test_a_subdirectory_home_keeps_rule_posts_inside_it() {
+		update_option( 'home', 'https://example.org/blog' );
+
+		$m = new AddressMatcher( [ '/blog/pop-culture/acdc-tour/' ] );
+		$this->assertSame( [ '/acdc-tour', '/acdc-tour/' ], $m->suffixes() );
+		$this->assertSame( '/blog/pop-culture/acdc-tour/', $m->owner( '/blog/music/acdc-tour' ) );
+		$this->assertNull( $m->owner( '/other/music/acdc-tour' ) );
+	}
+
+	public function test_an_encoded_exact_path_lists_its_decoded_forms() {
+		global $wpdb;
+
+		$id = self::factory()->post->create( [ 'post_type' => 'page', 'post_name' => 'cafe' ] );
+		$wpdb->update( $wpdb->posts, [ 'post_name' => 'caf%c3%a9' ], [ 'ID' => $id ] );
+		clean_post_cache( $id );
+
+		$m = new AddressMatcher( [ '/caf%c3%a9/' ] );
+		$this->assertSame( [], $m->suffixes() );
+		$this->assertSame( [ '/caf%c3%a9/', '/caf%c3%a9', '/café/', '/café' ], $m->exact_forms() );
+		$this->assertSame( '/caf%c3%a9/', $m->owner( '/café' ) );
+		$this->assertSame( '/caf%c3%a9/', $m->owner( '/CAFÉ/' ) );
 	}
 
 	public function test_the_same_slug_on_two_types_counts_toward_one_each() {

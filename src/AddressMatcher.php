@@ -184,11 +184,18 @@ final class AddressMatcher {
 	 * @return array{path: string, slug: string, key: string, type: string}|null The rule post, or null when the path gets exact matching.
 	 */
 	private function rule_for( string $path ): ?array {
-		if ( '' === $path || '/' === $path || str_contains( $path, '?' ) ) {
+		if ( self::only_itself( $path ) ) {
 			return null;
 		}
 
-		$post = get_post( url_to_postid( self::site_root() . $path ) );
+		// get_post() reads an empty ID as the global post, so a zero ID stops here.
+		$id = url_to_postid( self::site_root() . $path );
+
+		if ( ! $id ) {
+			return null;
+		}
+
+		$post = get_post( $id );
 
 		if ( ! $post instanceof \WP_Post || is_post_type_hierarchical( $post->post_type ) ) {
 			return null;
@@ -263,7 +270,7 @@ final class AddressMatcher {
 	 * @return string[] The forms, unique, never an empty string.
 	 */
 	private function forms_for( string $path ): array {
-		if ( '' === $path || '/' === $path || str_contains( $path, '?' ) ) {
+		if ( self::only_itself( $path ) ) {
 			$forms = [ $path ];
 		} else {
 			$decoded = rawurldecode( $path );
@@ -330,6 +337,19 @@ final class AddressMatcher {
 		$segment  = false === $position ? $path : substr( $path, $position + 1 );
 
 		return PermalinkReader::normalize( $segment );
+	}
+
+	/**
+	 * Checks whether a path is matched only as given: the front page, an empty path, or a path with a query string.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @param string $path The requested path.
+	 *
+	 * @return bool True when the path gets no slug rule and no other forms.
+	 */
+	private static function only_itself( string $path ): bool {
+		return '' === $path || '/' === $path || str_contains( $path, '?' );
 	}
 
 	/**
