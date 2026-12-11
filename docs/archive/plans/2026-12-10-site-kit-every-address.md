@@ -1,5 +1,7 @@
 # Site Kit Every Address Implementation Plan
 
+- Status: built (2026-12-11, merged into develop)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The Site Kit provider counts a post's GA4 views at every address it has had, not only its current URL.

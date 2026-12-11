@@ -1,7 +1,7 @@
 # Site Kit counts a post's views at every address it has had
 
 - Date: 2026-12-10
-- Status: agreed
+- Status: built (2026-12-11, merged into develop)
 - Decided by: Mike, 2026-12-10: match Site Kit views by slug instead of exact URL, hold the full warm on the affected site until it ships, and keep the per-batch requests. Agreed 2026-12-11, with an independent review of the plan.
 - Code read: mai-analytics `develop` at 3da3b7f, Site Kit 1.186.0, WordPress 7.1.
 
