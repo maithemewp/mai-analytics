@@ -1,17 +1,15 @@
 # State
-Updated: 2026-12-11 by Claude (Opus 5.5): Site Kit every-address fix built and merged into develop.
+Updated: 2026-12-11 by Claude (Opus 5.5): 1.4.4 released with the Site Kit every-address fix; Mai Publisher bundles it.
 
 ## Now
-- **Site Kit counts a post's views at every address it has had** (old category paths, no trailing slash, decoded special characters). On `develop` in the `## 1.4.4 (TBD)` section of CHANGES.md. Spec and plan are in `docs/archive/specs/` and `docs/archive/plans/`, marked built.
+- **1.4.4 is released** (tag `v1.4.4`, 2026-12-11): fallback syncs start WP-Cron in the background, trending grids ignore a hidden Order By Views, views counted while a provider was off sync once it's back, and Site Kit counts a post's views at every address it has had. Spec and plan for the Site Kit fix are in `docs/archive/specs/` and `docs/archive/plans/`, marked built.
 - How it works: `src/PermalinkReader.php` reads an address with the site's rewrite rules like `url_to_postid()`. `src/AddressMatcher.php` sorts requested paths into slug-rule posts (GA4 `ENDS_WITH`) and exact objects, and picks the one requested path each GA4 address counts toward. `SiteKit::get_views()` sends up to two reports per window; both must succeed.
-- **1.4.4 is pending on develop**: fallback syncs start WP-Cron in the background, trending grids ignore a hidden Order By Views, views counted while a provider was off sync once it's back, and this Site Kit fix. The release is Mike's call.
 - **No Mai Query Loop code in this plugin** until Mai Query Loop is in use and released (Mike, 2026-12-08). The work sits on `query-loop-orders`; revert 5c017c4 first to bring it back.
-- **Mai Publisher** bundles this plugin through Composer (`^1.2`, from tags) and has 1.4.3 on its develop. We update its bundled copy on its develop after each release; never its `main` or tags, which are David's.
+- **Mai Publisher** bundles this plugin through Composer (`^1.2`, from tags) and has 1.4.4 on its develop (7ea944b). We update its bundled copy on its develop after each release; never its `main` or tags, which are David's.
 
 ## Next
-1. Mike decides when 1.4.4 ships. Then update Mai Publisher's bundled copy on its develop.
-2. After 1.4.4 ships, on the production site that switched to Site Kit on 2026-12-09: warm the 200-post sample first (ID list and snapshot under `/tmp/matomo-research/data/`), compare with its earlier snapshot, then the full warm. No pacing needed (spec's Feasibility section).
-3. Matomo totals on large sites (issue #15): spec `docs/specs/2026-12-09-matomo-totals.md` still to write. Sites with `%category%` permalinks need a day-by-day pull, with the same address rule.
+1. On the production site that switched to Site Kit on 2026-12-09: warm the 200-post sample first (ID list and snapshot under `/tmp/matomo-research/data/`), compare with its earlier snapshot, then the full warm. No pacing needed (spec's Feasibility section).
+2. Matomo totals on large sites (issue #15): spec `docs/specs/2026-12-09-matomo-totals.md` still to write. Sites with `%category%` permalinks need a day-by-day pull, with the same address rule.
 
 ## Blocked / waiting on
 - Nothing.
