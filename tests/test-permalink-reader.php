@@ -133,4 +133,31 @@ class Test_Permalink_Reader extends WP_UnitTestCase {
 		update_option( 'home', 'https://example.org/blog' );
 		$this->assertSame( [], PermalinkReader::query_vars( '/other/news/hello/' ) );
 	}
+
+	/**
+	 * A failed page lookup must not read as "not a page", or a child page's address could count toward a post with the same slug.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @return void
+	 */
+	public function test_a_failed_page_lookup_throws() {
+		global $wpdb;
+
+		add_filter(
+			'query',
+			static fn( string $query ): string => str_contains( $query, 'SELECT ID, post_name, post_parent, post_type' ) ? 'SELECT FROM nowhere WHERE' : $query
+		);
+
+		$suppress = $wpdb->suppress_errors( true );
+
+		try {
+			PermalinkReader::query_vars( '/services/about/' );
+			$this->fail( 'Expected the failed page lookup to throw.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertStringStartsWith( 'The page lookup for services/about failed: ', $e->getMessage() );
+		} finally {
+			$wpdb->suppress_errors( $suppress );
+		}
+	}
 }

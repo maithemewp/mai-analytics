@@ -87,7 +87,7 @@ final class AddressMatcher {
 			$this->exact[] = $path;
 
 			foreach ( $this->forms_for( $path ) as $form ) {
-				$key = self::lower( $form );
+				$key = PermalinkReader::lowercase( $form );
 
 				if ( ! isset( $this->forms[ $key ] ) ) {
 					$this->forms[ $key ] = $path;
@@ -144,6 +144,10 @@ final class AddressMatcher {
 	/**
 	 * Finds the requested path an address counts toward.
 	 *
+	 * An address equal to one of a path's exact forms belongs to that path first. Otherwise it
+	 * belongs to the one rule post whose slug is its last segment and that it reads as. When more
+	 * than one rule post qualifies, it counts toward none.
+	 *
 	 * @since 1.4.4
 	 *
 	 * @param string $address An address from the report, such as /music/hello.
@@ -151,7 +155,7 @@ final class AddressMatcher {
 	 * @return string|null The requested path, or null when the address counts toward none.
 	 */
 	public function owner( string $address ): ?string {
-		$key = self::lower( $address );
+		$key = PermalinkReader::lowercase( $address );
 
 		if ( isset( $this->forms[ $key ] ) ) {
 			return $this->forms[ $key ];
@@ -175,7 +179,12 @@ final class AddressMatcher {
 	}
 
 	/**
-	 * Checks whether a requested path is a rule post, per the spec's "Which objects get the rule".
+	 * Builds the rule entry for a requested path, or null when the path gets exact matching.
+	 *
+	 * The path gets the rule when it isn't the front page, empty, or carrying a query string,
+	 * url_to_postid() resolves it to a post of a non-hierarchical type whose slug isn't all digits,
+	 * and the path's last segment is that slug and reads as that post under the permalink rules.
+	 * Anything else keeps exact matching, so no post counts less than before.
 	 *
 	 * @since 1.4.4
 	 *
@@ -261,7 +270,7 @@ final class AddressMatcher {
 	/**
 	 * Gets the exact forms of a path: the path, the path with its trailing slash toggled, and the decoded path both ways.
 	 *
-	 * The front page and a path with a query string give only themselves.
+	 * The front page, an empty path and a path with a query string give only themselves.
 	 *
 	 * @since 1.4.4
 	 *
@@ -365,16 +374,4 @@ final class AddressMatcher {
 		return str_ends_with( $path, '/' ) ? substr( $path, 0, -1 ) : $path . '/';
 	}
 
-	/**
-	 * Lowercases a string, multibyte safe.
-	 *
-	 * @since 1.4.4
-	 *
-	 * @param string $value The string.
-	 *
-	 * @return string The lowercased string.
-	 */
-	private static function lower( string $value ): string {
-		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $value, 'UTF-8' ) : strtolower( $value );
-	}
 }

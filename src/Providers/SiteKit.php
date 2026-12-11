@@ -317,7 +317,7 @@ class SiteKit implements WebViewProvider {
 						],
 					];
 
-					$rows = self::run_report( $module, $rule_params );
+					$rows = self::run_report( $module, $rule_params, 'Slug' );
 				}
 
 				$exact = $matcher->exact_forms();
@@ -329,7 +329,7 @@ class SiteKit implements WebViewProvider {
 					// An address both reports return counts once. Both cover
 					// the same window, so its counts are equal. The exact
 					// report's is kept.
-					$rows = array_replace( $rows, self::run_report( $module, $exact_params ) );
+					$rows = array_replace( $rows, self::run_report( $module, $exact_params, 'Exact' ) );
 				}
 
 				$counts = [];
@@ -391,23 +391,31 @@ class SiteKit implements WebViewProvider {
 	/**
 	 * Sends one report request and reduces its response to an address => view count map.
 	 *
+	 * A Site Kit error or a rejected response starts with the report's name, so the stored error
+	 * says which report failed.
+	 *
 	 * @since 1.4.4
 	 *
 	 * @param object               $module The owner-bound Analytics_4 module.
 	 * @param array<string, mixed> $params The report parameters.
+	 * @param string               $kind   The report's name for errors: Slug or Exact.
 	 *
 	 * @throws \RuntimeException When Site Kit returns an error or a response parse_report_rows() rejects.
 	 *
 	 * @return array<string, int> Map of address to view count.
 	 */
-	private static function run_report( object $module, array $params ): array {
+	private static function run_report( object $module, array $params, string $kind ): array {
 		$response = $module->get_data( 'report', $params );
 
 		if ( is_wp_error( $response ) ) {
-			throw new \RuntimeException( $response->get_error_message() );
+			throw new \RuntimeException( sprintf( '%1$s report: %2$s (%3$s)', $kind, $response->get_error_message(), $response->get_error_code() ) );
 		}
 
-		return self::parse_report_rows( $response );
+		try {
+			return self::parse_report_rows( $response );
+		} catch ( \RuntimeException $e ) {
+			throw new \RuntimeException( $kind . ' report: ' . $e->getMessage(), 0, $e );
+		}
 	}
 
 	/**

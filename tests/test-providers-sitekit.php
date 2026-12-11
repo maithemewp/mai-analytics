@@ -476,6 +476,7 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 
 		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/', '/post-a/' ], $this->windows() ) );
 		$this->assertStringContainsString( 'Invalid argument.', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Slug report: Invalid argument. (boom)', SiteKit::get_last_error() );
 		$this->assertCount( 1, Analytics_4::$calls );
 	}
 
@@ -490,6 +491,9 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 		$this->assertCount( 4, Analytics_4::$calls );
 		$this->assertArrayHasKey( 'matchType', Analytics_4::$calls[0]['params']['dimensionFilters']['pagePath'] );
 		$this->assertSame( [ '/post-a/', '/post-a' ], Analytics_4::$calls[1]['params']['dimensionFilters']['pagePath'] );
+		$this->assertArrayHasKey( 'matchType', Analytics_4::$calls[2]['params']['dimensionFilters']['pagePath'] );
+		$this->assertSame( [ '/post-a/', '/post-a' ], Analytics_4::$calls[3]['params']['dimensionFilters']['pagePath'] );
+		$this->assertNotSame( Analytics_4::$calls[0]['params']['startDate'], Analytics_4::$calls[2]['params']['startDate'] );
 	}
 
 	public function test_a_failed_exact_report_in_a_mixed_batch_returns_null(): void {
@@ -501,6 +505,7 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 
 		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/', '/post-a/' ], $this->windows() ) );
 		$this->assertStringContainsString( 'Invalid argument.', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Exact report: Invalid argument. (boom)', SiteKit::get_last_error() );
 		$this->assertCount( 2, Analytics_4::$calls );
 	}
 
@@ -513,6 +518,7 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 
 		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/' ], $this->windows() ) );
 		$this->assertStringContainsString( 'of 5 rows', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Slug report: GA4 returned', SiteKit::get_last_error() );
 	}
 
 	public function test_more_rows_than_returned_fails_the_exact_report(): void {
@@ -524,6 +530,58 @@ class Test_Providers_SiteKit extends WP_UnitTestCase {
 
 		$this->assertNull( ( new SiteKit() )->get_views( [ '/pop-culture/acdc-tour/', '/post-a/' ], $this->windows() ) );
 		$this->assertStringContainsString( 'of 5 rows', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'Exact report: GA4 returned', SiteKit::get_last_error() );
+		$this->assertCount( 2, Analytics_4::$calls );
+	}
+
+	/**
+	 * The array shape is what Site Kit returns for pagePath reports, so a high rowCount there must fail too.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @return void
+	 */
+	public function test_more_rows_than_returned_fails_an_array_shaped_response(): void {
+		$this->set_module_settings();
+
+		Analytics_4::$responses = [
+			[
+				'rowCount' => 5,
+				'rows'     => [
+					[
+						'dimensionValues' => [ [ 'value' => '/post-a/' ] ],
+						'metricValues'    => [ [ 'value' => '7' ] ],
+					],
+				],
+			],
+		];
+
+		$this->assertNull( $this->get_views() );
+		$this->assertStringContainsString( 'of 5 rows', SiteKit::get_last_error() );
+	}
+
+	/**
+	 * Sorting the paths and finding owners read the rewrite rules, so an error there is stored like a failed request.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @return void
+	 */
+	public function test_an_error_while_sorting_is_stored_with_window_context(): void {
+		$this->set_module_settings();
+		$this->use_category_permalinks();
+
+		add_filter(
+			'url_to_postid',
+			static function (): string {
+				throw new \RuntimeException( 'boom' );
+			}
+		);
+
+		$this->assertNull( $this->get_views() );
+		$this->assertStringStartsWith( '[trending window', SiteKit::get_last_error() );
+		$this->assertStringContainsString( 'boom', SiteKit::get_last_error() );
+		$this->assertEmpty( Analytics_4::$calls );
 	}
 
 	/**

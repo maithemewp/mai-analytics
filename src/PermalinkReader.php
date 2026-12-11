@@ -19,16 +19,21 @@ final class PermalinkReader {
 	/**
 	 * Gets the public query vars an address reads as.
 	 *
-	 * Mirrors url_to_postid() in wp-includes/rewrite.php, without running the query.
+	 * Mirrors the rule loop and verbose page check of url_to_postid() in wp-includes/rewrite.php,
+	 * without running the query, applying its url_to_postid filter or special-casing the front page.
+	 * Unlike core, a path outside the home path reads as nothing. Only string values of public
+	 * query vars are kept.
 	 *
 	 * @since 1.4.4
 	 *
 	 * @param string $path The address path, such as /news/hello/. Any query string or fragment is ignored.
 	 *
+	 * @throws \RuntimeException When the verbose page check's database lookup fails.
+	 *
 	 * @return array<string, string> The query vars, or an empty array when no rule matches, permalinks are plain, or the path is outside the home path.
 	 */
 	public static function query_vars( string $path ): array {
-		global $wp, $wp_rewrite;
+		global $wp, $wp_rewrite, $wpdb;
 
 		$rules = $wp_rewrite->wp_rewrite_rules();
 
@@ -57,9 +62,17 @@ final class PermalinkReader {
 			}
 
 			if ( $wp_rewrite->use_verbose_page_rules && preg_match( '/pagename=\$matches\[([0-9]+)\]/', $query, $page_match ) ) {
-				$page = get_page_by_path( $matches[ (int) $page_match[1] ] ?? '' );
+				$page_path = $matches[ (int) $page_match[1] ] ?? '';
+				$queries   = $wpdb->num_queries;
+				$page      = get_page_by_path( $page_path );
 
 				if ( ! $page ) {
+					// get_page_by_path() returns null on a database error too. Only a query
+					// this lookup ran counts, so a cache hit never reads a stale error.
+					if ( $wpdb->num_queries > $queries && '' !== (string) $wpdb->last_error ) {
+						throw new \RuntimeException( sprintf( 'The page lookup for %1$s failed: %2$s', $page_path, $wpdb->last_error ) );
+					}
+
 					continue;
 				}
 
@@ -148,8 +161,19 @@ final class PermalinkReader {
 	 * @return string The decoded, lowercased value.
 	 */
 	public static function normalize( string $value ): string {
-		$value = rawurldecode( $value );
+		return self::lowercase( rawurldecode( $value ) );
+	}
 
+	/**
+	 * Lowercases a string, multibyte safe when mbstring is loaded.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @param string $value The string.
+	 *
+	 * @return string The lowercased string.
+	 */
+	public static function lowercase( string $value ): string {
 		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $value, 'UTF-8' ) : strtolower( $value );
 	}
 }
