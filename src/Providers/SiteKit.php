@@ -2,6 +2,7 @@
 
 namespace Mai\Analytics\Providers;
 
+use Mai\Analytics\AddressMatcher;
 use Mai\Analytics\Sync;
 use Mai\Analytics\WebViewProvider;
 
@@ -35,6 +36,18 @@ class SiteKit implements WebViewProvider {
 	 * @since 1.3.3
 	 */
 	private const ALL_TIME_FALLBACK_START = '2019-01-01';
+
+	/**
+	 * Row limit sent with every report: GA4's maximum rows per report.
+	 *
+	 * The slug report returns every address that ends with a post's slug, and
+	 * the exact report can return one form as several rows, because Site Kit
+	 * never sets case sensitivity on the in-list filter (`In_List_Filter.php:38`).
+	 * GA4 charges for rows returned, not for the limit.
+	 *
+	 * @since 1.4.4
+	 */
+	private const REPORT_LIMIT = 250000;
 
 	/**
 	 * Site Kit classes this provider depends on directly.
@@ -169,7 +182,16 @@ class SiteKit implements WebViewProvider {
 	 * Fetches pageview counts for the given URL paths across one or more named windows.
 	 *
 	 * Builds a GA4 module instance bound to the Site Kit module owner and calls
-	 * its `get_data()` directly, one report per window.
+	 * its `get_data()` directly, up to two reports per window.
+	 *
+	 * The paths are sorted by `AddressMatcher`. Posts the permalink rules can
+	 * read by slug go in a slug report: one `pagePath` ENDS_WITH filter over
+	 * every such slug, with and without a trailing slash. Every other path goes
+	 * in an exact report: an in-list filter over each path's forms. Site Kit
+	 * takes one filter per dimension, so the two can't share a request, and a
+	 * batch with only one kind sends only that report. Each returned address is
+	 * added to the requested path it counts toward, and an address both reports
+	 * return counts once.
 	 *
 	 * Why not the REST route, and why not `wp_set_current_user()`: Site Kit
 	 * constructs its `User_Options` on `init` at priority -999 and caches
@@ -193,7 +215,11 @@ class SiteKit implements WebViewProvider {
 	 * contract. If anything fails we set the provider error state and return
 	 * null so ProviderSync preserves existing meta. Returning the windows that
 	 * did succeed would let the caller read the missing ones as genuine zeros
-	 * and erase real counts.
+	 * and erase real counts. When a window sends both reports, both must succeed.
+	 *
+	 * @since 1.4.4 Counts every address a post has had: sends a slug report and
+	 *              an exact report per window and sums the addresses by
+	 *              requested path.
 	 *
 	 * @param array<string>                            $paths   URL paths.
 	 * @param array<string, array{0:string,1:string}>  $windows Map of window name to [start, end].
@@ -236,18 +262,21 @@ class SiteKit implements WebViewProvider {
 		$results       = [];
 		$any_success   = false;
 		$any_error_msg = '';
+		$matcher       = null;
 
+		// Empty rows off: Site Kit sends keepEmptyRows true unless told
+		// otherwise, and zero rows would count toward the limit.
 		$base_params = [
-			'metrics'          => [ [ 'name' => 'screenPageViews' ] ],
-			'dimensions'       => [ [ 'name' => 'pagePath' ] ],
-			'dimensionFilters' => [ 'pagePath' => array_values( $paths ) ],
-			'orderby'          => [
+			'metrics'       => [ [ 'name' => 'screenPageViews' ] ],
+			'dimensions'    => [ [ 'name' => 'pagePath' ] ],
+			'orderby'       => [
 				[
 					'metric' => [ 'metricName' => 'screenPageViews' ],
 					'desc'   => true,
 				],
 			],
-			'limit'            => count( $paths ),
+			'keepEmptyRows' => false,
+			'limit'         => self::REPORT_LIMIT,
 		];
 
 		foreach ( $windows as $window_name => $range ) {
@@ -264,17 +293,56 @@ class SiteKit implements WebViewProvider {
 
 			// Site Kit already converts its own exceptions to WP_Error inside
 			// Module::execute_data_request(), so this catch exists for
-			// engine-level \Error — e.g. a TypeError from a changed private-API
-			// signature — plus the shape errors parse_report_rows() raises.
-			// Both would otherwise fatal every cron run.
+			// engine-level \Error, such as a TypeError from a changed
+			// private-API signature, plus the shape and row-count errors
+			// parse_report_rows() raises. Sorting the paths and finding each
+			// address's owner read the permalink rules, so they run in here
+			// too: a plugin's rewrite rule that breaks them fails the call
+			// like a failed request. Any of these would otherwise fatal every
+			// cron run.
 			try {
-				$response = $module->get_data( 'report', $params );
+				// Sorted once, on the first window.
+				$matcher = $matcher ?? new AddressMatcher( $paths );
+				$rows    = [];
 
-				if ( is_wp_error( $response ) ) {
-					throw new \RuntimeException( $response->get_error_message() );
+				$suffixes = $matcher->suffixes();
+
+				if ( $suffixes ) {
+					$rule_params                     = $params;
+					$rule_params['dimensionFilters'] = [
+						'pagePath' => [
+							'filterType' => 'stringFilter',
+							'matchType'  => 'ENDS_WITH',
+							'value'      => $suffixes,
+						],
+					];
+
+					$rows = self::run_report( $module, $rule_params );
 				}
 
-				$rows = self::parse_report_rows( $response );
+				$exact = $matcher->exact_forms();
+
+				if ( $exact ) {
+					$exact_params                     = $params;
+					$exact_params['dimensionFilters'] = [ 'pagePath' => $exact ];
+
+					// An address both reports return counts once. Both cover
+					// the same window, so its counts are equal. The exact
+					// report's is kept.
+					$rows = array_replace( $rows, self::run_report( $module, $exact_params ) );
+				}
+
+				$counts = [];
+
+				foreach ( $rows as $address => $count ) {
+					$owner = $matcher->owner( (string) $address );
+
+					if ( null === $owner ) {
+						continue;
+					}
+
+					$counts[ $owner ] = ( $counts[ $owner ] ?? 0 ) + $count;
+				}
 			} catch ( \Throwable $e ) {
 				// Window and range context, because a bare Google message like
 				// "Request contains an invalid argument" is undiagnosable later.
@@ -286,8 +354,9 @@ class SiteKit implements WebViewProvider {
 					$e->getMessage()
 				);
 
-				// The return value is already committed to [] — don't spend
-				// another authenticated round trip on the remaining windows.
+				// The return value is already committed to null, so don't
+				// spend another authenticated round trip on the other report
+				// or the remaining windows.
 				break;
 			}
 
@@ -297,7 +366,7 @@ class SiteKit implements WebViewProvider {
 
 			$any_success = true;
 
-			foreach ( $rows as $path => $count ) {
+			foreach ( $counts as $path => $count ) {
 				$results[ $path ][ (string) $window_name ] = $count;
 			}
 		}
@@ -317,6 +386,28 @@ class SiteKit implements WebViewProvider {
 		}
 
 		return $results;
+	}
+
+	/**
+	 * Sends one report request and reduces its response to an address => view count map.
+	 *
+	 * @since 1.4.4
+	 *
+	 * @param object               $module The owner-bound Analytics_4 module.
+	 * @param array<string, mixed> $params The report parameters.
+	 *
+	 * @throws \RuntimeException When Site Kit returns an error or a response parse_report_rows() rejects.
+	 *
+	 * @return array<string, int> Map of address to view count.
+	 */
+	private static function run_report( object $module, array $params ): array {
+		$response = $module->get_data( 'report', $params );
+
+		if ( is_wp_error( $response ) ) {
+			throw new \RuntimeException( $response->get_error_message() );
+		}
+
+		return self::parse_report_rows( $response );
 	}
 
 	/**
@@ -420,21 +511,26 @@ class SiteKit implements WebViewProvider {
 	 * in the admin. Failing loudly keeps that visible.
 	 *
 	 * @since 1.3.3
+	 * @since 1.4.4 Fails when GA4 reports more rows than it returned, since the
+	 *              counts would be incomplete.
 	 *
 	 * @param mixed $response The report response from Analytics_4::get_data().
 	 *
-	 * @throws \RuntimeException When the response or a row is not a shape we understand.
+	 * @throws \RuntimeException When the response or a row is not a shape we understand,
+	 *                           or when the response holds fewer rows than GA4 counted.
 	 *
 	 * @return array<string, int> Map of path to view count.
 	 */
 	private static function parse_report_rows( $response ): array {
 		if ( is_object( $response ) && method_exists( $response, 'getRows' ) ) {
-			$rows = $response->getRows() ?: [];
+			$rows      = $response->getRows() ?: [];
+			$row_count = method_exists( $response, 'getRowCount' ) ? (int) $response->getRowCount() : null;
 		} elseif ( is_array( $response ) && array_key_exists( 'rowCount', $response ) ) {
 			// GA4 omits `rows` entirely for a report with no data but always
 			// reports `rowCount`, so keying off `rows` alone cannot tell "no
 			// data" apart from "not a report response".
-			$rows = (array) ( $response['rows'] ?? [] );
+			$rows      = (array) ( $response['rows'] ?? [] );
+			$row_count = (int) $response['rowCount'];
 		} else {
 			throw new \RuntimeException( sprintf(
 				'Unrecognized GA4 report response (%s). Site Kit may have changed its report contract.',
@@ -442,9 +538,13 @@ class SiteKit implements WebViewProvider {
 			) );
 		}
 
-		$results = [];
+		$results  = [];
+		$returned = 0;
 
 		foreach ( $rows as $row ) {
+			// Counted before any row is skipped, to compare with GA4's own count.
+			$returned++;
+
 			if ( is_object( $row ) && method_exists( $row, 'getDimensionValues' ) ) {
 				$dimensions = $row->getDimensionValues() ?: [];
 				$metrics    = $row->getMetricValues() ?: [];
@@ -467,6 +567,12 @@ class SiteKit implements WebViewProvider {
 			}
 
 			$results[ $path ] = $count;
+		}
+
+		// Site Kit never sends an offset, so rows past the limit can't be
+		// fetched. Fail rather than store an undercount.
+		if ( null !== $row_count && $row_count > $returned ) {
+			throw new \RuntimeException( sprintf( 'GA4 returned %1$d of %2$d rows, so the counts would be incomplete.', $returned, $row_count ) );
 		}
 
 		return $results;

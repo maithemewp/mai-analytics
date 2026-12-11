@@ -148,12 +148,31 @@ namespace Mai\Analytics\Tests {
 
 		private $rows;
 
-		public function __construct( array $rows ) {
-			$this->rows = $rows;
+		/**
+		 * The row count GA4 reports, or null for the number of rows given.
+		 *
+		 * @var int|null
+		 */
+		private $row_count;
+
+		public function __construct( array $rows, ?int $row_count = null ) {
+			$this->rows      = $rows;
+			$this->row_count = $row_count;
 		}
 
 		public function getRows() {
 			return $this->rows;
+		}
+
+		/**
+		 * Gets the total row count, which GA4 reports even when it returns fewer rows.
+		 *
+		 * @since 1.4.4
+		 *
+		 * @return int
+		 */
+		public function getRowCount() {
+			return $this->row_count ?? count( $this->rows );
 		}
 
 		/**
