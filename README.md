@@ -37,7 +37,7 @@ Navigate to **Settings > Mai Analytics** (or **Mai Theme > Mai Analytics** when 
 
 - **Disabled:** no tracking or syncing. The dashboard shows existing data.
 - **Self-Hosted:** built-in beacon tracking with buffer table aggregation.
-- **Google Analytics (via Site Kit):** fetches pageview data from GA4. Requires the Site Kit plugin with GA4 set up.
+- **Google Analytics (via Site Kit):** fetches pageview data from GA4. Requires the Site Kit plugin with GA4 set up. A post's views are added up across every address it has had, so a post moved to another category keeps its old views.
 - **Matomo:** fetches from a self-hosted Matomo instance.
 - **Jetpack Stats:** fetches from Jetpack's built-in stats (posts only).
 
