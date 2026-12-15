@@ -17,7 +17,6 @@ Updated: 2026-12-11 by Claude (Opus 5.5): 1.4.4 released with the Site Kit every
 ## Verify
 - Suite in a throwaway copy after a dev `composer install`: `WP_TESTS_DIR=<tests lib> vendor/bin/phpunit -c phpunit.xml.dist`, and again with `WP_MULTISITE=1`. 443 tests, 1298 assertions in both modes on 2026-12-11.
 - `bin/install-wp-tests.sh wp_maianalytics_tests root '' localhost latest true` installs the test library under `$TMPDIR` (`wordpress-tests-lib`). Installed on 2026-12-11 (WordPress 7.2).
-- PHPStan: `zsh ~/Plugins/.agents/stan-baseline.sh <folder under ~/Plugins> check`. Pass a worktree's folder name to check a branch.
 - The guard: `php /tmp/dg-v1/bin/deployable-guard check --root=<repo path>` must print "OK: committed autoloader is deployable as-is."
 
 ## Gotchas
