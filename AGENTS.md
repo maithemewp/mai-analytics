@@ -2,6 +2,8 @@
 
 A WordPress plugin that counts views of posts, terms, authors and post type archives, from its own beacon or from Site Kit, Matomo or Jetpack, and stores the totals in meta. Released and live on client sites. `README.md` covers how it works; `CHANGES.md` is the changelog.
 
+Follow the `mai-plugin-conventions` skill for layout, shared files and how the plugin is checked.
+
 ## Shared rules for the mai-auth stack
 
 mai-auth, mai-collections, mai-reactions, mai-analytics, maiexpowp and the apps share one set of conventions in `~/LocalPackages/maiexpowp/CONVENTIONS.md`. Read it before changing anything a person sees or calls. The 2026-11-18 alignment pass for this plugin is `docs/specs/2026-11-18-alignment.md`.
