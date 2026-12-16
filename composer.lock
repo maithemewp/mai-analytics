@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d199362229265f6db8706ff576b6ef29",
+    "content-hash": "1f7ea02328ce0944d273c0fb07c61b6d",
     "packages": [
         {
             "name": "maithemewp/mai-logger",

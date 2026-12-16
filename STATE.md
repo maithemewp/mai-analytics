@@ -24,7 +24,6 @@ Updated: 2026-12-11 by Claude (Opus 5.5): 1.4.4 released with the Site Kit every
 - `wp_insert_post()` turns `%e2%80%91` into `-` on save. To test an encoded slug, set `post_name` with `$wpdb->update()` and `clean_post_cache()`.
 - Site Kit ANDs every report with a host filter only, so a subdirectory multisite sharing one GA4 property returns other sites' paths too. `PermalinkReader` reads an address outside the home path as nothing.
 - Core caches a failed `get_page_by_path()` lookup as "no page". The reader throws on the failing query, but a later cache hit reads as not a page until the posts cache changes.
-- PHPUnit 10 and later can't run WordPress's test library. Stay on 9.6.
 - To assert a meta row was never written, use `metadata_exists()`: `mai_views` and its siblings default to `0`.
 - `vendor/composer/installed.php` is committed on purpose: mai-package-loader reads it. A composer script blanks its root reference after installs (3da3b7f).
 - Mai Publisher bundles this plugin from GitHub's zipball, so any root file not marked `export-ignore` in `.gitattributes` ships inside it.
