@@ -6,7 +6,7 @@ Follow the `mai-plugin-conventions` skill for layout, shared files and how the p
 
 ## Shared rules for the mai-auth stack
 
-mai-auth, mai-collections, mai-reactions, mai-analytics, maiexpowp and the apps share one set of conventions in `~/LocalPackages/maiexpowp/CONVENTIONS.md`. Read it before changing anything a person sees or calls. The 2026-11-18 alignment pass for this plugin is `docs/specs/2026-11-18-alignment.md`.
+mai-auth, mai-collections, mai-reactions, mai-analytics, springwire-app-wp, springwire-expo and the apps share one set of conventions in `CONVENTIONS.md` in bizbudding/springwire-expo, branch `develop` (on Mike's machine, `~/LocalPackages/springwire-expo/CONVENTIONS.md`). maiexpowp's old copy is stale. Read it before changing anything a person sees or calls. The 2026-11-18 alignment pass for this plugin is `docs/specs/2026-11-18-alignment.md`.
 
 ## Released, so nothing exposed is renamed
 
