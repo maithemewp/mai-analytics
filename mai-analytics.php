@@ -16,12 +16,22 @@
 // Exit if accessed directly.
 if ( ! defined( 'ABSPATH' ) ) exit;
 
+use Mai\Analytics\Plugin;
+
+if (
+	is_readable( __DIR__ . '/php-guard.php' )
+	&& ! ( require __DIR__ . '/php-guard.php' )(
+		'8.1',
+		'Mai Analytics'
+	)
+) {
+	return;
+}
+
 // Prevent double-loading when installed standalone AND bundled via Composer.
 if ( defined( 'MAI_ANALYTICS_VERSION' ) ) {
 	return;
 }
-
-use Mai\Analytics\Plugin;
 
 // Constants.
 define( 'MAI_ANALYTICS_VERSION', '1.4.4' );
