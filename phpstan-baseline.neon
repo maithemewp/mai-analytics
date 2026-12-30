@@ -211,12 +211,6 @@ parameters:
 			path: src/Providers/Matomo.php
 
 		-
-			message: '#^Call to function class_exists\(\) with ''\\\\Google\\\\Site_Kit…'' will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: src/Providers/SiteKit.php
-
-		-
 			message: '#^Call to static method instance\(\) on an unknown class Google\\Site_Kit\\Plugin\.$#'
 			identifier: class.notFound
 			count: 1
