@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.5 (12/30/26)
+
+* Changed: Updated the bot list from Matomo's device-detector.
+* Fixed: On PHP older than 8.1 the plugin now turns itself off with a notice in the Dashboard, instead of taking the whole site down.
+
 ## 1.4.4 (12/11/26)
 
 * Changed: When a sync is overdue, admin pages and view requests now start it in the background instead of running it themselves, so a long sync can't slow a page or stop partway.

@@ -4,8 +4,9 @@
  * Plugin Name:     Mai Analytics
  * Plugin URI:      https://bizbudding.com/
  * Description:     View tracking for posts, terms, and authors. Supports self-hosted tracking, Google Analytics (via Site Kit), Matomo, and Jetpack Stats.
- * Version:         1.4.4
+ * Version:         1.4.5
  * Requires at least: 6.1
+ * Tested up to:      7.2
  * Requires PHP:    8.1
  *
  * Author:          BizBudding
@@ -15,15 +16,25 @@
 // Exit if accessed directly.
 if ( ! defined( 'ABSPATH' ) ) exit;
 
+use Mai\Analytics\Plugin;
+
+if (
+	is_readable( __DIR__ . '/php-guard.php' )
+	&& ! ( require __DIR__ . '/php-guard.php' )(
+		'8.1',
+		'Mai Analytics'
+	)
+) {
+	return;
+}
+
 // Prevent double-loading when installed standalone AND bundled via Composer.
 if ( defined( 'MAI_ANALYTICS_VERSION' ) ) {
 	return;
 }
 
-use Mai\Analytics\Plugin;
-
 // Constants.
-define( 'MAI_ANALYTICS_VERSION', '1.4.4' );
+define( 'MAI_ANALYTICS_VERSION', '1.4.5' );
 define( 'MAI_ANALYTICS_DB_VERSION', '1.0.2' );
 define( 'MAI_ANALYTICS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MAI_ANALYTICS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
